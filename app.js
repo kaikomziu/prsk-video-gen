@@ -62,21 +62,30 @@ const S = {
   ease: 'outCubic', speed: 1, ent: 'up', entResult: 'pop', trans: 'black',
   // 追加した文字・画像
   layers: [newTextLayer({ text: '' })],
+  // BGM（音楽ファイルそのものは保存しない）
+  bgmVol: 60, gameVol: 100, bgmFade: 1, bgmLoop: true, bgmStart: 0, bgmMode: 'resume',
+  bgmScenes: { intro: true, play: false, result: true, end: true },
   // 書き出し
-  quality: 'source', fps: 30,
+  quality: 'source', fps: 30, exportMode: 'fast',
 };
 // プリセットに入れる設定（曲ごとの情報は入れない）
 const STYLE_KEYS = ['subOn', 'subText', 'likeOn', 'likeText', 'channel', 'introOn', 'introShowResult', 'hudOn',
   'resultOn', 'sparkle', 'introSec', 'resultSec', 'endSec', 'theme', 'customColor', 'font', 'hudPos', 'sz',
-  'aspect', 'zoom', 'ease', 'speed', 'ent', 'entResult', 'trans', 'layers'];
+  'aspect', 'zoom', 'ease', 'speed', 'ent', 'entResult', 'trans', 'layers',
+  'bgmVol', 'gameVol', 'bgmFade', 'bgmLoop', 'bgmStart', 'bgmMode', 'bgmScenes'];
 // 次回も残しておく設定
-const KEEP = [...STYLE_KEYS, 'quality', 'fps', 'customShibari', 'diff'];
+const KEEP = [...STYLE_KEYS, 'quality', 'fps', 'exportMode', 'customShibari', 'diff'];
+const EXPORT_MODES = [
+  { id: 'fast', name: '高速（おすすめ）' },
+  { id: 'realtime', name: 'リアルタイム録画（予備）' },
+];
 const DEFAULTS = clone(Object.fromEntries(STYLE_KEYS.map(k => [k, S[k]])));
 
 try {
   const saved = JSON.parse(localStorage.getItem('prskvm') || '{}');
   for (const k of KEEP) if (k in saved) S[k] = saved[k];
   S.sz = { ...DEFAULTS.sz, ...(S.sz || {}) };
+  S.bgmScenes = { ...DEFAULTS.bgmScenes, ...(S.bgmScenes || {}) };
   if (!Array.isArray(S.layers)) S.layers = clone(DEFAULTS.layers);
 } catch (e) { /* 読めなくても初期値で動く */ }
 let saveTimer = 0;
@@ -139,6 +148,7 @@ function loadFile(f) {
   if (S.url) URL.revokeObjectURL(S.url);
   S.url = URL.createObjectURL(f);
   S.fileName = f.name.replace(/\.[^.]+$/, '');
+  S.file = f;
   $('#fileInfo').textContent = '読み込み中…';
   vid.src = S.url; thumbVid.src = S.url;
   vid.onloadedmetadata = () => {
@@ -229,6 +239,7 @@ function pausTrim() { if (curStep === 2) vid.pause(); cancelAnimationFrame(trimL
 $('#tPlay').onclick = async () => {
   if (!vid.paused) return pausTrim();
   await ensureAudio();
+  setGameVol(true);
   if (vid.currentTime < S.start || vid.currentTime >= S.end - 0.05) await seek(S.start);
   await vid.play();
   $('#tPlay').textContent = '❚❚ 一時停止';
@@ -319,6 +330,7 @@ function initForm() {
   $('#customColorRow').hidden = S.theme !== 'custom';
   chips($('#qualChips'), QUALS, () => S.quality, v => { S.quality = v; sizeOut(); });
   chips($('#fpsChips'), FPSS, () => S.fps, v => S.fps = v);
+  chips($('#expModeChips'), EXPORT_MODES, () => S.exportMode, v => S.exportMode = v);
   chips($('#aspectChips'), ASPECTS, () => S.aspect, v => { S.aspect = v; sizeOut(); });
   chips($('#zoomChips'), ZOOMS, () => S.zoom, v => S.zoom = v);
   chips($('#hudPosChips'), HUD_POS, () => S.hudPos, v => S.hudPos = v);
@@ -356,6 +368,7 @@ function initForm() {
     el.oninput = () => { S.sz[k] = +el.value; lab.textContent = el.value + '%'; changed(); };
   });
   renderLayers();
+  initBgmForm();
 }
 function initThemeChipsOnly() {
   chips($('#themeChips'), THEMES, () => S.theme, v => { S.theme = v; $('#customColorRow').hidden = v !== 'custom'; },
@@ -367,6 +380,7 @@ $$('#subTabs button').forEach(b => b.onclick = () => {
   $$('#subTabs button').forEach(x => x.classList.toggle('on', x === b));
   $$('#step4 .pane').forEach(p => p.hidden = p.dataset.pane !== b.dataset.t);
   if (b.dataset.t === 'preset') renderPresets();
+  if (b.dataset.t === 'bgm') drawWave();
 });
 
 // イージングの形を描く（動く点つき）
@@ -507,6 +521,219 @@ $('#addImage').onchange = async e => {
   e.target.value = '';
 };
 
+// ---- BGM ----
+// 曲は最初に全部読み込んで（AudioBuffer）、Web Audio で鳴らす。
+// 好きな位置からすぐ・ずれずに鳴らせるので、場面の切り替えで止めたり続きから鳴らしたりしても音がとばない
+let bgmBuf = null, bgmName = '', bgmNode = null, bgmNodeAt = 0, bgmNodeOff = 0, bgmTesting = false, bgmPeaks = null;
+const BGM_SCENES = [
+  { id: 'intro', name: 'タイトル' }, { id: 'play', name: 'プレイ中' },
+  { id: 'result', name: '結果' }, { id: 'end', name: '最後' },
+];
+const BGM_MODES = [
+  { id: 'resume', name: '止めて、次は続きから' },
+  { id: 'through', name: '流しっぱなし（音だけ消す）' },
+];
+const bgmOn = p => !!(S.bgmScenes || {})[p];
+const bgmDur = () => bgmBuf ? bgmBuf.duration : 0;
+
+function initBgmForm() {
+  // 流す場面（いくつでも選べる）
+  const box = $('#bgmSceneChips'); box.innerHTML = '';
+  BGM_SCENES.forEach(sc => box.appendChild(h('button', { type: 'button', textContent: sc.name, className: bgmOn(sc.id) ? 'on' : '',
+    onclick: () => { S.bgmScenes[sc.id] = !bgmOn(sc.id); initBgmForm(); changed(); } })));
+  chips($('#bgmModeChips'), BGM_MODES, () => S.bgmMode, v => { S.bgmMode = v; });
+  const slider = (id, key, fmtv) => {
+    const el = $('#' + id), lab = $('#' + id + 'Val');
+    el.value = S[key]; lab.textContent = fmtv(S[key]);
+    el.oninput = () => {
+      S[key] = +el.value; lab.textContent = fmtv(S[key]);
+      if (key === 'bgmVol' && bgmTesting) bgmGain.gain.value = S.bgmVol / 100;
+      changed();
+    };
+  };
+  slider('bgmVol', 'bgmVol', v => v + '%');
+  slider('gameVol', 'gameVol', v => v + '%');
+  slider('bgmFade', 'bgmFade', v => (+v).toFixed(1) + '秒');
+  const lp = $('#bgmLoop'); lp.checked = S.bgmLoop;
+  lp.onchange = () => { S.bgmLoop = lp.checked; changed(); };
+  drawWave();
+}
+
+$('#bgmFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  e.target.value = '';
+  stopAll();
+  $('#bgmName').textContent = '読み込み中… ' + f.name;
+  $('#bgmName').classList.add('on');
+  let buf;
+  try {
+    await ensureAudio();
+    buf = await actx.decodeAudioData(await f.arrayBuffer());
+  } catch (err) {
+    removeBgm();
+    $('#bgmName').textContent = 'この音楽ファイルは読み込めませんでした（mp3 / wav / m4a などを使ってください）';
+    return;
+  }
+  bgmBuf = buf; bgmName = f.name;
+  if (S.bgmStart >= buf.duration) S.bgmStart = 0;
+  // 波形用の山の高さ
+  const ch = buf.getChannelData(0), n = 640, step = Math.max(1, Math.floor(ch.length / n));
+  bgmPeaks = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let m = 0;
+    for (let j = i * step, e2 = Math.min(ch.length, j + step); j < e2; j += 8) m = Math.max(m, Math.abs(ch[j]));
+    bgmPeaks[i] = m;
+  }
+  $('#bgmName').textContent = `${f.name}（${fmt(buf.duration)}）`;
+  $('#bgmTest').hidden = false; $('#bgmRemove').hidden = false; $('#bgmBody').hidden = false;
+  drawWave();
+  updateSummary();
+};
+function removeBgm() {
+  stopAll();
+  bgmBuf = null; bgmPeaks = null; bgmName = '';
+  $('#bgmName').textContent = 'まだえらんでいません'; $('#bgmName').classList.remove('on');
+  $('#bgmTest').hidden = true; $('#bgmRemove').hidden = true; $('#bgmBody').hidden = true;
+  updateSummary();
+}
+$('#bgmRemove').onclick = () => removeBgm();
+
+// 鳴らす・止める（Web Audio のノードは使い捨てなので、鳴らすたびに作る）
+function bgmPlayAt(pos) {
+  bgmStopNode();
+  const n = actx.createBufferSource();
+  n.buffer = bgmBuf;
+  n.loop = !!S.bgmLoop;
+  n.connect(bgmGain);
+  n.start(0, Math.max(0, Math.min(pos, bgmBuf.duration - 0.001)));
+  bgmNode = n; bgmNodeAt = actx.currentTime; bgmNodeOff = pos;
+}
+function bgmStopNode() {
+  if (!bgmNode) return;
+  try { bgmNode.stop(); } catch (e) { }
+  bgmNode.disconnect(); bgmNode = null;
+}
+// いま鳴っている位置
+function bgmNowPos() {
+  if (!bgmNode) return null;
+  let p = bgmNodeOff + (actx.currentTime - bgmNodeAt);
+  const D = bgmDur();
+  if (S.bgmLoop && D) p %= D;
+  return p;
+}
+
+// BGM が流れる長さの合計（波形の上に「使うところ」を示すため）
+function bgmUseLen() {
+  const tl = timeline();
+  return S.bgmMode === 'through' ? tl.total : PHASES.reduce((a, p) => a + (bgmOn(p) ? tl[p] : 0), 0);
+}
+function drawWave() {
+  const c = $('#bgmWave'); if (!c || !bgmBuf) return;
+  const x = c.getContext('2d'), W = c.width, H = c.height, D = bgmDur();
+  x.clearRect(0, 0, W, H);
+  const st = clamp((+S.bgmStart || 0) / D) * W;
+  const use = bgmUseLen();
+  // 使うところ（くり返しなら折り返して表示）
+  x.fillStyle = 'rgba(61,214,200,.18)';
+  let remain = use / D * W, from = st, guard = 0;
+  while (remain > 0.5 && guard++ < 50) {
+    const w = Math.min(remain, W - from);
+    x.fillRect(from, 0, w, H);
+    remain -= w; from = 0;
+    if (!S.bgmLoop) break;
+  }
+  x.fillStyle = '#9aa2c4';
+  const n = bgmPeaks.length;
+  for (let i = 0; i < n; i++) {
+    const hh = Math.max(1, bgmPeaks[i] * (H - 10));
+    x.fillRect(i * W / n, (H - hh) / 2, Math.max(1, W / n - 0.5), hh);
+  }
+  // 開始位置
+  x.fillStyle = '#ff6fa8'; x.fillRect(st - 1.5, 0, 3, H);
+  x.beginPath(); x.moveTo(st - 7, 0); x.lineTo(st + 7, 0); x.lineTo(st, 9); x.closePath(); x.fill();
+  // 鳴っている位置
+  const now = bgmNowPos();
+  if (now != null) { x.fillStyle = '#fff'; x.fillRect(now / D * W - 1, 0, 2, H); }
+  $('#bgmStartTxt').textContent = `開始位置 ${fmt(S.bgmStart || 0)}`;
+  const over = !S.bgmLoop && (+S.bgmStart || 0) + use > D;
+  $('#bgmUseTxt').textContent = `使う長さ ${fmt(use)}` + (over ? '（曲が途中で終わります）' : '');
+}
+// 波形をクリック・ドラッグして開始位置を決める
+let waveDrag = false;
+const wave = $('#bgmWave');
+const setStartFromX = e => {
+  const r = wave.getBoundingClientRect();
+  S.bgmStart = Math.round(clamp((e.clientX - r.left) / r.width) * bgmDur() * 10) / 10;
+  if (bgmTesting) bgmPlayAt(S.bgmStart);
+  drawWave(); changed();
+};
+wave.addEventListener('pointerdown', e => { if (!bgmBuf) return; waveDrag = true; wave.setPointerCapture(e.pointerId); setStartFromX(e); });
+wave.addEventListener('pointermove', e => waveDrag && setStartFromX(e));
+wave.addEventListener('pointerup', () => { waveDrag = false; });
+
+// 試聴（開始位置から、設定の音量で）
+function stopBgmTest() {
+  if (!bgmTesting) return;
+  bgmTesting = false; bgmStopNode(); $('#bgmTest').textContent = '▶ 試聴'; drawWave();
+}
+$('#bgmTest').onclick = async () => {
+  if (bgmTesting) return stopBgmTest();
+  stopAll();
+  await ensureAudio();
+  bgmGain.gain.cancelScheduledValues(actx.currentTime);
+  bgmGain.gain.value = S.bgmVol / 100;
+  bgmPlayAt(S.bgmStart || 0);
+  bgmTesting = true; $('#bgmTest').textContent = '■ 止める';
+  const tick = () => {
+    if (!bgmTesting) return;
+    drawWave();
+    if (!S.bgmLoop && bgmNowPos() >= bgmDur()) return stopBgmTest();
+    requestAnimationFrame(tick);
+  };
+  tick();
+};
+
+// 場面と時間から「BGM のどこを・どの音量で鳴らすか」を決める
+function bgmState(phase, t, tl) {
+  const order = PHASES.filter(p => tl[p] > 0);
+  const i = order.indexOf(phase);
+  let before = 0, gt = 0;
+  for (let k = 0; k < i; k++) { gt += tl[order[k]]; if (bgmOn(order[k])) before += tl[order[k]]; }
+  gt += t;
+  const on = bgmOn(phase);
+  let pos = (S.bgmMode === 'through' ? gt : before + (on ? t : 0)) + (+S.bgmStart || 0);
+  let level = 0;
+  if (on) {
+    // 流す場面の出入りでフェード（となりも流す場面ならフェードしない）
+    const fd = Math.max(0.01, +S.bgmFade || 0), dur = tl[phase];
+    const prevOn = i > 0 && bgmOn(order[i - 1]);
+    const nextOn = i < order.length - 1 && bgmOn(order[i + 1]);
+    level = (S.bgmVol / 100) * Math.min(prevOn ? 1 : clamp(t / fd), nextOn ? 1 : clamp((dur - t) / fd));
+  }
+  let active = S.bgmMode === 'through' || on;
+  const D = bgmDur();
+  if (D) {
+    if (S.bgmLoop) pos %= D;
+    else if (pos >= D) { active = false; level = 0; }
+  }
+  return { pos, level, active };
+}
+// 毎フレーム呼ぶ：音量を合わせ、位置が0.2秒以上ずれたら鳴らし直す
+function syncBgm(phase, t, tl) {
+  if (!bgmBuf || !actx) return;
+  const st = bgmState(phase, t, tl);
+  bgmGain.gain.setTargetAtTime(st.level, actx.currentTime, 0.02);
+  if (st.active) {
+    const now = bgmNowPos();
+    if (now == null || Math.abs(now - st.pos) > 0.2) bgmPlayAt(st.pos);
+  } else bgmStopNode();
+}
+function stopBgm() {
+  stopBgmTest();
+  bgmStopNode();
+  if (bgmGain) { bgmGain.gain.cancelScheduledValues(actx.currentTime); bgmGain.gain.value = 0; }
+}
+
 // ---- プリセット ----
 const PRESET_KEY = 'prskvm_presets';
 function loadPresets() { try { return JSON.parse(localStorage.getItem(PRESET_KEY) || '[]'); } catch (e) { return []; } }
@@ -519,6 +746,7 @@ function applyStyle(data) {
   if (!data || typeof data !== 'object') return;
   for (const k of STYLE_KEYS) if (k in data) S[k] = clone(data[k]);
   S.sz = { ...DEFAULTS.sz, ...(S.sz || {}) };
+  S.bgmScenes = { ...DEFAULTS.bgmScenes, ...(S.bgmScenes || {}) };
   if (!Array.isArray(S.layers)) S.layers = [];
   S.layers.forEach(L => L.id = L.id || uid());
   initForm(); sizeOut();
@@ -561,6 +789,7 @@ $('#presetReset').onclick = () => { if (confirm('見た目・アニメ・追加�
 function changed() {
   savePrefs();
   if (curStep === 5) updateSummary();
+  if (bgmBuf) drawWave();
   renderAt();
 }
 
@@ -649,6 +878,7 @@ function stopPhaseAnim() {
   if (!phaseAnim) return;
   phaseAnim.stop = true; phaseAnim = null;
   if (curPhase === 'play') vid.pause();
+  stopBgm();
   $('#phasePlay').textContent = '▶ この場面';
 }
 $('#phasePlay').onclick = async () => {
@@ -658,7 +888,8 @@ $('#phasePlay').onclick = async () => {
   if (curT >= d - 0.05) curT = 0;
   const tok = { stop: false }; phaseAnim = tok;
   $('#phasePlay').textContent = '■ 止める';
-  if (p === 'play') { await ensureAudio(); await seek(S.start + curT); if (tok.stop) return; await vid.play(); }
+  await ensureAudio(); setGameVol(false);
+  if (p === 'play') { await seek(S.start + curT); if (tok.stop) return; await vid.play(); }
   else await seek(frameAt(p, 0));
   let last = performance.now();
   const tick = now => {
@@ -668,24 +899,37 @@ $('#phasePlay').onclick = async () => {
     const done = curT >= d;
     if (done) curT = d;
     renderFrame(octx, out.width, out.height, p, curT, S, vid, timeline());
+    syncBgm(p, curT, timeline());
     updateScrub();
     if (done) { stopPhaseAnim(); return; }
-    requestAnimationFrame(tick);
+    nextFrame(tick);
   };
-  requestAnimationFrame(tick);
+  nextFrame(tick);
 };
 
 // ---- 音（再生と録音の両方に流す） ----
-let actx = null, audioDest = null;
+// ゲームの音 → gameGain、BGM → bgmGain。どちらもスピーカーと録音先の両方へ
+let actx = null, audioDest = null, gameGain = null, bgmGain = null;
 async function ensureAudio() {
   if (!actx) {
     actx = new AudioContext();
-    const src = actx.createMediaElementSource(vid);
     audioDest = actx.createMediaStreamDestination();
-    src.connect(actx.destination);
-    src.connect(audioDest);
+    gameGain = actx.createGain();
+    bgmGain = actx.createGain(); bgmGain.gain.value = 0;
+    actx.createMediaElementSource(vid).connect(gameGain);
+    for (const g of [gameGain, bgmGain]) { g.connect(actx.destination); g.connect(audioDest); }
   }
   if (actx.state !== 'running') await actx.resume();
+}
+// 切り抜き画面ではゲームの音をそのまま、仕上げのプレビューや書き出しでは設定の音量に
+function setGameVol(full) { if (gameGain) gameGain.gain.value = full ? 1 : (S.gameVol ?? 100) / 100; }
+
+// 次のフレームを呼ぶ。画面の描きかえ（rAF）とタイマーの早いほうで進める
+// （ウィンドウが他のアプリに隠れて rAF が止まっても、書き出しが止まらないように）
+function nextFrame(cb) {
+  let done = false, a = 0, b = 0;
+  const go = () => { if (done) return; done = true; cancelAnimationFrame(a); clearTimeout(b); cb(performance.now()); };
+  a = requestAnimationFrame(go); b = setTimeout(go, 1000 / 60);
 }
 
 // ---- 通し再生（プレビューと書き出しで共通） ----
@@ -694,21 +938,27 @@ function stopAll() {
   if (running) running.stop();
   stopPhaseAnim();
   pausTrim();
+  stopBgm();
 }
 
-async function runSequence(onFrame) {
+// onReady：準備（シーク）が終わって最初の1枚を描いた直後に呼ぶ（ここで録画を始める）
+async function runSequence(onFrame, onReady) {
   stopAll();
   await ensureAudio();
   const tl = timeline();
   const token = { stopped: false, stop() { this.stopped = true; } };
   running = token;
   vid.pause();
+  setGameVol(false);
   await seek(S.start);
   const order = PHASES.filter(p => tl[p] > 0);
-  let idx = 0, phase = order[0], phaseStart = performance.now(), offset = 0;
+  let idx = 0, phase = order[0], offset = 0;
+  renderFrame(octx, out.width, out.height, phase, 0, S, vid, tl);
+  if (onReady) onReady();
   if (phase === 'play') await vid.play();
+  let phaseStart = performance.now();
   return new Promise(resolve => {
-    const finish = ok => { vid.pause(); if (running === token) running = null; resolve(ok); };
+    const finish = ok => { vid.pause(); stopBgm(); if (running === token) running = null; resolve(ok); };
     const next = now => {
       offset += tl[phase]; idx++;
       phase = order[idx]; phaseStart = now;
@@ -726,10 +976,11 @@ async function runSequence(onFrame) {
       }
       setTab(phase);
       renderFrame(octx, out.width, out.height, phase, Math.max(0, t), S, vid, tl);
+      syncBgm(phase, Math.max(0, t), tl);
       onFrame && onFrame(offset + Math.max(0, t), tl.total);
-      requestAnimationFrame(tick);
+      nextFrame(tick);
     };
-    requestAnimationFrame(tick);
+    nextFrame(tick);
   });
 }
 
@@ -753,6 +1004,12 @@ function updateSummary() {
   const tl = timeline();
   const { W, H } = outSize();
   $('#sumInfo').textContent = `できあがり：${W}×${H} / ${S.fps}fps / 長さ ${fmt(tl.total)}（タイトル ${tl.intro}s・プレイ ${tl.play.toFixed(1)}s・結果 ${tl.result}s・最後 ${tl.end}s）`;
+  $('#sumInfo').textContent += bgmBuf ? ` / BGM あり（${BGM_SCENES.filter(s => bgmOn(s.id)).map(s => s.name).join('・') || '流す場面なし'}）` : ' / BGM なし';
+  const fast = S.exportMode !== 'realtime' && canFastExport(S.file);
+  $('#expNote').textContent = fast
+    ? '高速書き出し：動画を再生せずに作るので、ふつうは動画の長さより何倍も早く終わります（パソコンの性能によります）。'
+    : (S.exportMode !== 'realtime' ? 'この動画（mp4 / mov 以外）やブラウザでは高速書き出しが使えないため、リアルタイム録画になります。' : '')
+      + 'リアルタイム録画は動画の長さぶん時間がかかります（3分の動画なら約3分）。終わるまでこのタブを開いたままにしてください。';
   const m = pickMime();
   $('#fmtInfo').textContent = !m ? 'このブラウザは動画の書き出しに対応していません。Chrome か Edge で開いてください。'
     : m.startsWith('video/mp4') ? '' : 'このブラウザは mp4 で書き出せないため webm になります。mp4 にしたい場合は Chrome / Edge の最新版で開いてください。';
@@ -760,50 +1017,77 @@ function updateSummary() {
 function safeName(s) { return s.replace(/[\\/:*?"<>|\n]/g, '').trim().slice(0, 60); }
 
 let lastBlobUrl = null;
-$('#exportBtn').onclick = async () => {
+// リアルタイム録画（予備の書き出し方）。中止なら null
+async function realtimeExport(setProg) {
   const mime = pickMime();
-  if (!mime) { updateSummary(); return; }
-  sizeOut();
+  if (!mime) throw new Error('このブラウザは動画の書き出しに対応していません');
   await ensureAudio();
   await loadFont(S.font);
   const stream = out.captureStream(S.fps);
   audioDest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
-  const px = out.width * out.height;
   const rec = new MediaRecorder(stream, {
     mimeType: mime,
-    videoBitsPerSecond: Math.round(px * S.fps * 0.14), // 1080p30 で約8.7Mbps
+    videoBitsPerSecond: Math.round(out.width * out.height * S.fps * 0.14), // 1080p30 で約8.7Mbps
     audioBitsPerSecond: 192000,
   });
   const chunks = [];
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
   const stopped = new Promise(r => rec.onstop = r);
-
-  $('#exportBtn').disabled = true; $('#cancelExp').hidden = false; $('#dlLink').hidden = true;
-  $('#prog').hidden = false; $('#prevPlay').disabled = true; $('#phasePlay').disabled = true;
-  const setProg = (t, total) => {
-    const p = Math.min(100, t / total * 100);
-    $('#progBar').style.width = p + '%';
-    $('#progTxt').textContent = `書き出し中… ${Math.floor(p)}%（${fmt(t)} / ${fmt(total)}）`;
-  };
-  rec.start(1000);
-  const ok = await runSequence(setProg);
+  const ok = await runSequence((t, total) => setProg(t, total, 1), () => rec.start(1000));
   await new Promise(r => setTimeout(r, 200));
   rec.stop();
   await stopped;
   stream.getVideoTracks().forEach(t => t.stop());
+  if (!ok) return null;
+  return { blob: new Blob(chunks, { type: mime.split(';')[0] }), ext: mime.startsWith('video/mp4') ? 'mp4' : 'webm' };
+}
 
+$('#exportBtn').onclick = async () => {
+  stopAll();
+  sizeOut();
+  $('#exportBtn').disabled = true; $('#cancelExp').hidden = false; $('#dlLink').hidden = true;
+  $('#prog').hidden = false; $('#prevPlay').disabled = true; $('#phasePlay').disabled = true;
+  const setProg = (t, total, speed, msg) => {
+    const p = Math.min(100, t / total * 100);
+    $('#progBar').style.width = p + '%';
+    $('#progTxt').textContent = msg || `書き出し中… ${Math.floor(p)}%（${fmt(t)} / ${fmt(total)}）${speed > 1.05 ? `　×${speed.toFixed(1)}倍速` : ''}`;
+  };
+  let res = null, cancelled = false, note = '';
+  const t0 = performance.now();
+  try {
+    if (S.exportMode !== 'realtime' && canFastExport(S.file)) {
+      // 高速書き出し。中止できるように running に入れておく
+      const token = { stopped: false };
+      running = { stop() { token.stopped = true; } };
+      try {
+        const blob = await fastExport(S.file, setProg, token);
+        if (blob) res = { blob, ext: 'mp4' }; else cancelled = true;
+      } catch (err) {
+        console.warn('高速書き出しに失敗したのでリアルタイムで書き出します', err);
+        note = `（高速書き出しが使えなかったため、リアルタイムで書き出しました：${err.message || err}）`;
+      } finally { running = null; }
+    } else if (S.exportMode !== 'realtime') {
+      note = '（この動画の形式では高速書き出しが使えないため、リアルタイムで書き出しました）';
+    }
+    if (!res && !cancelled) {
+      res = await realtimeExport(setProg);
+      if (!res) cancelled = true;
+    }
+  } catch (err) {
+    $('#progTxt').textContent = '書き出しに失敗しました：' + (err.message || err);
+  }
   $('#exportBtn').disabled = false; $('#cancelExp').hidden = true; $('#prevPlay').disabled = false; $('#phasePlay').disabled = false;
-  if (!ok) { $('#progTxt').textContent = '中止しました'; $('#progBar').style.width = '0'; showPhase(curPhase); return; }
-  const blob = new Blob(chunks, { type: mime.split(';')[0] });
+  if (cancelled) { $('#progTxt').textContent = '中止しました'; $('#progBar').style.width = '0'; showPhase(curPhase); return; }
+  if (!res) { showPhase(curPhase); return; }
   if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
-  lastBlobUrl = URL.createObjectURL(blob);
-  const ext = mime.startsWith('video/mp4') ? 'mp4' : 'webm';
+  lastBlobUrl = URL.createObjectURL(res.blob);
   const r = resOf(S.result);
-  const name = safeName(`${S.song || S.fileName || 'prsk'}_${S.diff}${S.level}_${r.label.replace(' ', '')}`) + '.' + ext;
+  const name = safeName(`${S.song || S.fileName || 'prsk'}_${S.diff}${S.level}_${r.label.replace(' ', '')}`) + '.' + res.ext;
   const a = $('#dlLink');
   a.href = lastBlobUrl; a.download = name; a.hidden = false;
-  a.textContent = `ダウンロード（${name}・${(blob.size / 1048576).toFixed(1)}MB）`;
-  $('#progTxt').textContent = 'できました！';
+  a.textContent = `ダウンロード（${name}・${(res.blob.size / 1048576).toFixed(1)}MB）`;
+  $('#progBar').style.width = '100%';
+  $('#progTxt').textContent = `できました！（${((performance.now() - t0) / 1000).toFixed(1)}秒）${note}`;
   a.click();
   showPhase(curPhase);
 };

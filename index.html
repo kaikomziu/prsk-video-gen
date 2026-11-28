@@ -7,11 +7,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800;900&family=Zen+Maru+Gothic:wght@900&family=Dela+Gothic+One&family=Mochiy+Pop+One&family=RocknRoll+One&family=Kosugi+Maru&family=Noto+Sans+JP:wght@900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=0.3">
+<link rel="stylesheet" href="style.css?v=0.4">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="dot"></span>プロセカ動画メーカー <small>v0.3</small></div>
+  <div class="brand"><span class="dot"></span>プロセカ動画メーカー <small>v0.4</small></div>
   <ol class="steps" id="steps">
     <li data-step="1">動画</li>
     <li data-step="2">切り抜き</li>
@@ -109,6 +109,7 @@
           <button data-t="anim" class="on">アニメ</button>
           <button data-t="look">見た目</button>
           <button data-t="layers">追加（文字・画像）</button>
+          <button data-t="bgm">BGM</button>
           <button data-t="preset">プリセット</button>
         </div>
 
@@ -186,6 +187,34 @@
           </div>
         </div>
 
+        <!-- BGM -->
+        <div class="pane" data-pane="bgm" hidden>
+          <div class="bgm-file">
+            <label class="btn sm">音楽ファイルをえらぶ<input type="file" id="bgmFile" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac" hidden></label>
+            <span id="bgmName" class="bgm-name">まだえらんでいません</span>
+            <button class="btn sm ghost" id="bgmTest" hidden>▶ 試聴</button>
+            <button class="icon-btn" id="bgmRemove" title="BGM を外す" hidden>✕</button>
+          </div>
+          <p class="note">音楽ファイルそのものは保存されません。ページを開き直したら、もう一度えらんでください（下の設定は残ります）。自分で使ってよい音楽を使ってください。</p>
+          <div id="bgmBody" hidden>
+            <div class="f">使うところ（波形をクリック・ドラッグで開始位置を決める）
+              <canvas id="bgmWave" width="640" height="90"></canvas>
+              <div class="wave-info"><span id="bgmStartTxt"></span><span id="bgmUseTxt"></span></div>
+            </div>
+          </div>
+          <div class="f">流す場面
+            <div class="chips multi" id="bgmSceneChips"></div>
+          </div>
+          <div class="f">流さない場面では
+            <div class="chips" id="bgmModeChips"></div>
+          </div>
+          <div class="sliders">
+            <label>BGM の音量 <b id="bgmVolVal"></b><input type="range" id="bgmVol" min="0" max="100" step="1"></label>
+            <label>ゲームの音 <b id="gameVolVal"></b><input type="range" id="gameVol" min="0" max="100" step="1"></label>
+            <label>フェードの長さ <b id="bgmFadeVal"></b><input type="range" id="bgmFade" min="0" max="4" step="0.1"></label>
+          </div>
+          <label class="sw"><input type="checkbox" id="bgmLoop"><span></span>曲が終わったら最初からくり返す</label>
+        </div>
         <!-- プリセット -->
         <div class="pane" data-pane="preset" hidden>
           <p class="note">見た目・アニメ・追加した文字や画像の設定をまとめて保存できます（曲名や結果は保存しません）。</p>
@@ -209,12 +238,15 @@
         <div class="f">画質
           <div class="chips" id="qualChips"></div>
         </div>
+        <div class="f">書き出し方
+          <div class="chips" id="expModeChips"></div>
+        </div>
         <div class="f">なめらかさ
           <div class="chips" id="fpsChips"></div>
         </div>
         <p class="note" id="sumInfo"></p>
         <p class="note warn" id="fmtInfo"></p>
-        <p class="note">書き出しは動画の長さぶん時間がかかります（3分の動画なら約3分）。終わるまでこのタブを前に出したままにしてください。</p>
+        <p class="note" id="expNote"></p>
         <div class="prog" id="prog" hidden><div class="bar" id="progBar"></div><span id="progTxt"></span></div>
         <div class="actions">
           <button class="btn ghost" data-go="4">← もどる</button>
@@ -249,7 +281,8 @@
 <video id="vid" playsinline preload="auto"></video>
 <video id="thumbVid" muted playsinline preload="auto"></video>
 
-<script src="render.js?v=0.3"></script>
-<script src="app.js?v=0.3"></script>
+<script src="render.js?v=0.4"></script>
+<script src="fastexport.js?v=0.4"></script>
+<script src="app.js?v=0.4"></script>
 </body>
 </html>
