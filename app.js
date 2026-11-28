@@ -2,6 +2,7 @@
 'use strict';
 
 const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
 const vid = $('#vid');
 const thumbVid = $('#thumbVid');
 const out = $('#out');
@@ -10,11 +11,6 @@ const trimView = $('#trimView');
 const tctx = trimView.getContext('2d');
 
 const SHIBARI_PRESETS = ['片手', '親指', '初見', '低速', '高速', 'ミラー', '逆手', '目隠し'];
-const EXTRA_POS = [
-  { id: 'result', name: '結果画面' },
-  { id: 'play', name: 'プレイ中ずっと下に' },
-  { id: 'intro', name: 'タイトル画面' },
-];
 const QUALS = [
   { id: 'source', name: '元の画質' },
   { id: '1080', name: '1080p' },
@@ -31,6 +27,24 @@ const ZOOMS = [
   { id: 'mid', name: '少し拡大' },
   { id: 'fill', name: '画面いっぱい（はみ出しはカット）' },
 ];
+const HUD_POS = [
+  { id: 'tl', name: '左上' }, { id: 'tr', name: '右上' },
+  { id: 'bl', name: '左下' }, { id: 'br', name: '右下' },
+];
+const LAYER_PHASES = [
+  { id: 'all', name: 'ずっと（動画全体）' },
+  { id: 'intro', name: 'タイトル' },
+  { id: 'play', name: 'プレイ中' },
+  { id: 'result', name: '結果' },
+  { id: 'end', name: '最後' },
+];
+
+const uid = () => Math.random().toString(36).slice(2, 9);
+const clone = o => JSON.parse(JSON.stringify(o));
+function newTextLayer(over = {}) {
+  return { id: uid(), type: 'text', text: '', phase: 'result', pos: 'bc', dx: 0, dy: 0, size: 44,
+    color: '#ffffff', style: 'outline', from: 0.8, to: 0, anim: '', hidden: false, ...over };
+}
 
 // ---- 状態 ----
 const S = {
@@ -38,20 +52,39 @@ const S = {
   song: '', diff: 'MASTER', level: 30, result: 'AP', shibari: [], customShibari: [],
   subOn: true, subText: 'チャンネル登録お願いします！',
   likeOn: true, likeText: '高評価もよろしくね！', channel: '',
-  extra: '', extraPos: 'result',
-  introOn: true, introShowResult: false, hudOn: true, resultOn: true,
-  introSec: 3, resultSec: 4, endSec: 4, theme: 'teal',
-  quality: 'source', fps: 30, aspect: 'source', zoom: 'fit',
+  introOn: true, introShowResult: false, hudOn: true, resultOn: true, sparkle: true,
+  introSec: 3, resultSec: 4, endSec: 4,
+  // 見た目
+  theme: 'teal', customColor: '#3dd6c8', font: 'mplus', hudPos: 'tl',
+  sz: { title: 100, hud: 100, result: 100, end: 100 },
+  aspect: 'source', zoom: 'fit',
+  // アニメ
+  ease: 'outCubic', speed: 1, ent: 'up', entResult: 'pop', trans: 'black',
+  // 追加した文字・画像
+  layers: [newTextLayer({ text: '' })],
+  // 書き出し
+  quality: 'source', fps: 30,
 };
+// プリセットに入れる設定（曲ごとの情報は入れない）
+const STYLE_KEYS = ['subOn', 'subText', 'likeOn', 'likeText', 'channel', 'introOn', 'introShowResult', 'hudOn',
+  'resultOn', 'sparkle', 'introSec', 'resultSec', 'endSec', 'theme', 'customColor', 'font', 'hudPos', 'sz',
+  'aspect', 'zoom', 'ease', 'speed', 'ent', 'entResult', 'trans', 'layers'];
 // 次回も残しておく設定
-const KEEP = ['subOn', 'subText', 'likeOn', 'likeText', 'channel', 'extraPos', 'introOn', 'introShowResult',
-  'hudOn', 'resultOn', 'introSec', 'resultSec', 'endSec', 'theme', 'quality', 'fps', 'customShibari', 'diff', 'aspect', 'zoom'];
+const KEEP = [...STYLE_KEYS, 'quality', 'fps', 'customShibari', 'diff'];
+const DEFAULTS = clone(Object.fromEntries(STYLE_KEYS.map(k => [k, S[k]])));
+
 try {
   const saved = JSON.parse(localStorage.getItem('prskvm') || '{}');
   for (const k of KEEP) if (k in saved) S[k] = saved[k];
+  S.sz = { ...DEFAULTS.sz, ...(S.sz || {}) };
+  if (!Array.isArray(S.layers)) S.layers = clone(DEFAULTS.layers);
 } catch (e) { /* 読めなくても初期値で動く */ }
+let saveTimer = 0;
 function savePrefs() {
-  try { const o = {}; for (const k of KEEP) o[k] = S[k]; localStorage.setItem('prskvm', JSON.stringify(o)); } catch (e) { }
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { const o = {}; for (const k of KEEP) o[k] = S[k]; localStorage.setItem('prskvm', JSON.stringify(o)); } catch (e) { }
+  }, 300);
 }
 
 const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${(s % 60).toFixed(2).padStart(5, '0')}`; };
@@ -72,7 +105,7 @@ function go(n) {
   curStep = n;
   for (let i = 1; i <= 5; i++) $('#step' + i).hidden = i !== n;
   $('#editArea').hidden = n < 3;
-  document.querySelectorAll('#steps li').forEach(li => {
+  $$('#steps li').forEach(li => {
     const k = +li.dataset.step;
     li.classList.toggle('on', k === n);
     li.classList.toggle('done', k < n);
@@ -89,9 +122,9 @@ document.addEventListener('click', e => {
 $('#back3').onclick = () => go(S.mode === 'clip' ? 1 : 2);
 
 // ---- STEP1: 動画読み込み ----
-document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => {
+$$('#modeSeg button').forEach(b => b.onclick = () => {
   S.mode = b.dataset.v;
-  document.querySelectorAll('#modeSeg button').forEach(x => x.classList.toggle('on', x === b));
+  $$('#modeSeg button').forEach(x => x.classList.toggle('on', x === b));
 });
 const drop = $('#drop');
 $('#file').onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
@@ -177,8 +210,8 @@ function moveDrag(e) {
   const r = track.getBoundingClientRect();
   const t = clamp((e.clientX - r.left) / r.width) * S.duration;
   const MIN = 0.5;
-  if (drag === 's') { S.start = Math.min(t, S.end - MIN); S.start = Math.max(0, S.start); seekShow(S.start); }
-  else if (drag === 'e') { S.end = Math.max(t, S.start + MIN); S.end = Math.min(S.duration, S.end); seekShow(S.end); }
+  if (drag === 's') { S.start = Math.max(0, Math.min(t, S.end - MIN)); seekShow(S.start); }
+  else if (drag === 'e') { S.end = Math.min(S.duration, Math.max(t, S.start + MIN)); seekShow(S.end); }
   else seekShow(t);
   updateTrimUI();
 }
@@ -192,7 +225,7 @@ async function seekShow(t) {
   seeking = false;
 }
 let trimLoop = 0;
-function pausTrim() { vid.pause(); cancelAnimationFrame(trimLoop); $('#tPlay').textContent = '▶ 範囲を再生'; }
+function pausTrim() { if (curStep === 2) vid.pause(); cancelAnimationFrame(trimLoop); $('#tPlay').textContent = '▶ 範囲を再生'; }
 $('#tPlay').onclick = async () => {
   if (!vid.paused) return pausTrim();
   await ensureAudio();
@@ -211,7 +244,7 @@ $('#tSetE').onclick = () => { S.end = Math.max(vid.currentTime, S.start + 0.5); 
 $('#trimNone').onclick = () => { S.start = 0; S.end = S.duration; go(3); };
 $('#trimDone').onclick = () => go(3);
 document.addEventListener('keydown', e => {
-  if (curStep !== 2 || e.target.matches('input,textarea')) return;
+  if (curStep !== 2 || e.target.matches('input,textarea,select')) return;
   if (e.key === ' ') { e.preventDefault(); $('#tPlay').click(); }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault(); pausTrim();
@@ -219,38 +252,48 @@ document.addEventListener('keydown', e => {
   }
 });
 
-// ---- STEP3/4/5: フォーム ----
-function chips(el, items, get, set, colorOf) {
+// ---- フォームの部品 ----
+// 小さな要素作成ヘルパー
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k.startsWith('on')) el[k] = v;
+    else if (k in el && k !== 'list') el[k] = v;
+    else el.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null) el.append(c.nodeType ? c : String(c));
+  return el;
+}
+// 1つだけ選ぶボタン群
+function chips(el, items, get, set, opt = {}) {
   el.innerHTML = '';
   for (const it of items) {
-    const b = document.createElement('button');
-    b.type = 'button'; b.textContent = it.name || it.label || it.id;
-    if (colorOf) b.style.setProperty('--c', colorOf(it));
+    const b = h('button', { type: 'button', textContent: it.name || it.label || it.id, title: it.id });
+    if (opt.color) b.style.setProperty('--c', opt.color(it));
+    if (opt.font) b.style.fontFamily = opt.font(it);
     b.classList.toggle('on', get() === it.id);
-    b.onclick = () => { set(it.id); chips(el, items, get, set, colorOf); changed(); };
+    b.onclick = () => { set(it.id); chips(el, items, get, set, opt); changed(); };
     el.appendChild(b);
   }
 }
+
 function renderShibari() {
   const el = $('#shibChips'); el.innerHTML = '';
-  const all = [...SHIBARI_PRESETS, ...S.customShibari];
-  for (const name of all) {
-    const b = document.createElement('button');
-    b.type = 'button'; b.textContent = name;
+  for (const name of [...SHIBARI_PRESETS, ...S.customShibari]) {
+    const b = h('button', { type: 'button', textContent: name });
     b.classList.toggle('on', S.shibari.includes(name));
     b.onclick = () => {
       S.shibari = S.shibari.includes(name) ? S.shibari.filter(x => x !== name) : [...S.shibari, name];
       renderShibari(); changed();
     };
     if (S.customShibari.includes(name)) {
-      const x = document.createElement('span'); x.className = 'x'; x.textContent = '×'; x.title = '消す';
-      x.onclick = ev => {
+      b.appendChild(h('span', { className: 'x', textContent: '×', title: '消す', onclick: ev => {
         ev.stopPropagation();
         S.customShibari = S.customShibari.filter(v => v !== name);
         S.shibari = S.shibari.filter(v => v !== name);
         renderShibari(); changed();
-      };
-      b.appendChild(x);
+      } }));
     }
     el.appendChild(b);
   }
@@ -266,16 +309,24 @@ function addShibari() {
 $('#shibAddBtn').onclick = addShibari;
 $('#shibAdd').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addShibari(); } };
 
+// 設定を画面に反映（プリセット読み込み後にも呼ぶ）
 function initForm() {
-  chips($('#diffChips'), DIFFS, () => S.diff, v => S.diff = v, d => d.c);
+  chips($('#diffChips'), DIFFS, () => S.diff, v => S.diff = v, { color: d => d.c });
   chips($('#resChips'), RESULTS, () => S.result, v => S.result = v,
-    r => r.id === 'AP' ? '#ff7ad9' : r.id === 'FC' ? '#ffd36e' : '#6ed8ff');
-  chips($('#extraPosChips'), EXTRA_POS, () => S.extraPos, v => S.extraPos = v);
-  chips($('#themeChips'), THEMES, () => S.theme, v => S.theme = v, t => t.a);
+    { color: r => r.id === 'AP' ? '#ff7ad9' : r.id === 'FC' ? '#ffd36e' : '#6ed8ff' });
+  chips($('#themeChips'), THEMES, () => S.theme, v => { S.theme = v; $('#customColorRow').hidden = v !== 'custom'; },
+    { color: t => t.id === 'custom' ? S.customColor : t.a });
+  $('#customColorRow').hidden = S.theme !== 'custom';
   chips($('#qualChips'), QUALS, () => S.quality, v => { S.quality = v; sizeOut(); });
   chips($('#fpsChips'), FPSS, () => S.fps, v => S.fps = v);
   chips($('#aspectChips'), ASPECTS, () => S.aspect, v => { S.aspect = v; sizeOut(); });
   chips($('#zoomChips'), ZOOMS, () => S.zoom, v => S.zoom = v);
+  chips($('#hudPosChips'), HUD_POS, () => S.hudPos, v => S.hudPos = v);
+  chips($('#fontChips'), FONTS, () => S.font, v => { S.font = v; loadFont(v).then(renderAt); }, { font: f => f.css });
+  chips($('#entChips'), ENTRANCES, () => S.ent, v => S.ent = v);
+  chips($('#entResChips'), ENTRANCES, () => S.entResult, v => S.entResult = v);
+  chips($('#easeChips'), EASINGS, () => S.ease, v => S.ease = v);
+  chips($('#transChips'), TRANSITIONS, () => S.trans, v => S.trans = v);
   renderShibari();
 
   const bindText = (id, key) => { const el = $('#' + id); el.value = S[key]; el.oninput = () => { S[key] = el.value; changed(); }; };
@@ -285,23 +336,235 @@ function initForm() {
     el.oninput = () => { const v = parseFloat(el.value); if (!isNaN(v)) { S[id] = Math.max(lo, Math.min(hi, v)); changed(); } };
   };
   bindText('song', 'song'); bindText('subText', 'subText'); bindText('likeText', 'likeText');
-  bindText('channel', 'channel'); bindText('extra', 'extra');
-  ['subOn', 'likeOn', 'introOn', 'introShowResult', 'hudOn', 'resultOn'].forEach(bindCheck);
-  bindNum('introSec', 1, 10); bindNum('resultSec', 1, 10); bindNum('endSec', 1, 10);
+  bindText('channel', 'channel');
+  ['subOn', 'likeOn', 'introOn', 'introShowResult', 'hudOn', 'resultOn', 'sparkle'].forEach(bindCheck);
+  bindNum('introSec', 1, 15); bindNum('resultSec', 1, 15); bindNum('endSec', 1, 15);
   const lv = $('#level'), lvr = $('#levelR');
   lv.value = lvr.value = S.level;
   lv.oninput = () => { const v = parseInt(lv.value); if (v >= 1 && v <= 40) { S.level = v; lvr.value = v; changed(); } };
   lvr.oninput = () => { S.level = +lvr.value; lv.value = S.level; changed(); };
+
+  const sp = $('#speed');
+  sp.value = S.speed; $('#speedVal').textContent = `×${(+S.speed).toFixed(2)}`;
+  sp.oninput = () => { S.speed = +sp.value; $('#speedVal').textContent = `×${S.speed.toFixed(2)}`; changed(); };
+  const cc = $('#customColor');
+  cc.value = S.customColor;
+  cc.oninput = () => { S.customColor = cc.value; S.theme = 'custom'; initThemeChipsOnly(); changed(); };
+  $$('[data-sz]').forEach(el => {
+    const k = el.dataset.sz, lab = $(`[data-szv="${k}"]`);
+    el.value = S.sz[k]; lab.textContent = S.sz[k] + '%';
+    el.oninput = () => { S.sz[k] = +el.value; lab.textContent = el.value + '%'; changed(); };
+  });
+  renderLayers();
+}
+function initThemeChipsOnly() {
+  chips($('#themeChips'), THEMES, () => S.theme, v => { S.theme = v; $('#customColorRow').hidden = v !== 'custom'; },
+    { color: t => t.id === 'custom' ? S.customColor : t.a });
 }
 
-let changeTimer = 0;
+// 仕上げ画面のタブ
+$$('#subTabs button').forEach(b => b.onclick = () => {
+  $$('#subTabs button').forEach(x => x.classList.toggle('on', x === b));
+  $$('#step4 .pane').forEach(p => p.hidden = p.dataset.pane !== b.dataset.t);
+  if (b.dataset.t === 'preset') renderPresets();
+});
+
+// イージングの形を描く（動く点つき）
+function drawEaseCurve(now) {
+  requestAnimationFrame(drawEaseCurve);
+  const pane = $('[data-pane="anim"]');
+  if (curStep !== 4 || pane.hidden) return;
+  const c = $('#easeCurve'), x = c.getContext('2d'), W = c.width, H = c.height;
+  const fn = easeOf(S.ease).fn;
+  const pad = 22, lo = -0.25, hi = 1.35;
+  const X = p => pad + p * (W - pad * 2 - 30);
+  const Y = v => H - pad - (v - lo) / (hi - lo) * (H - pad * 2);
+  x.clearRect(0, 0, W, H);
+  x.strokeStyle = 'rgba(255,255,255,.12)'; x.lineWidth = 1;
+  [0, 1].forEach(v => { x.beginPath(); x.moveTo(pad, Y(v)); x.lineTo(W - pad, Y(v)); x.stroke(); });
+  const acc = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim() || '#3dd6c8';
+  x.strokeStyle = acc; x.lineWidth = 3; x.beginPath();
+  for (let i = 0; i <= 80; i++) { const p = i / 80; i ? x.lineTo(X(p), Y(fn(p))) : x.moveTo(X(p), Y(fn(p))); }
+  x.stroke();
+  // 1.5秒で1回（速さの設定に合わせる）、少し止まってからくり返す
+  const cyc = 1.5 / Math.max(0.25, S.speed), tt = (now / 1000) % (cyc + 0.6);
+  const p = Math.min(1, tt / cyc), v = fn(p);
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(X(p), Y(v), 5, 0, Math.PI * 2); x.fill();
+  // 右はしの四角は「実際の動き」
+  x.fillStyle = '#ff6fa8'; x.fillRect(W - pad - 14, Y(v) - 7, 14, 14);
+}
+requestAnimationFrame(drawEaseCurve);
+
+// ---- 追加（レイヤー） ----
+function layerTitle(L) {
+  return L.type === 'image' ? '画像' : (String(L.text || '').split('\n')[0] || '（まだ空です）');
+}
+function renderLayers() {
+  const box = $('#layerList'); box.innerHTML = '';
+  S.layers.forEach((L, i) => box.appendChild(layerCard(L, i)));
+  if (!S.layers.length) box.appendChild(h('p', { className: 'note', textContent: 'まだ何もありません。下のボタンから追加できます。' }));
+}
+const openLayers = new Set();
+function layerCard(L, i) {
+  const upd = (k, v) => { L[k] = v; changed(); };
+  const card = h('div', { className: 'lay' + (openLayers.has(L.id) ? '' : ' closed') + (L.hidden ? ' off' : '') });
+  const ttl = h('span', { className: 'ttl', textContent: layerTitle(L) });
+  const btn = (txt, title, fn) => h('button', { className: 'icon-btn', type: 'button', textContent: txt, title, onclick: fn });
+  card.appendChild(h('div', { className: 'lay-head' },
+    h('span', { className: 'kind', textContent: L.type === 'image' ? '画像' : '文字' }), ttl,
+    btn(L.hidden ? '○' : '◉', L.hidden ? '表示する' : '隠す', () => { L.hidden = !L.hidden; renderLayers(); changed(); }),
+    btn('↑', '奥へ', () => { if (i > 0) { [S.layers[i - 1], S.layers[i]] = [S.layers[i], S.layers[i - 1]]; renderLayers(); changed(); } }),
+    btn('↓', '手前へ', () => { if (i < S.layers.length - 1) { [S.layers[i + 1], S.layers[i]] = [S.layers[i], S.layers[i + 1]]; renderLayers(); changed(); } }),
+    btn('⧉', '複製', () => { const c = { ...clone(L), id: uid() }; S.layers.splice(i + 1, 0, c); openLayers.add(c.id); renderLayers(); changed(); }),
+    btn('✕', '削除', () => { S.layers.splice(i, 1); renderLayers(); changed(); }),
+    btn(openLayers.has(L.id) ? '▴' : '▾', '開く・閉じる', () => { openLayers.has(L.id) ? openLayers.delete(L.id) : openLayers.add(L.id); renderLayers(); }),
+  ));
+
+  const body = h('div', { className: 'lay-body' });
+  if (L.type === 'image') {
+    const img = h('img', { className: 'lay-thumb', src: L.src || '' });
+    const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => {
+      const f = e.target.files[0]; if (!f) return;
+      L.src = await readImage(f); img.src = L.src; changed();
+    } });
+    body.appendChild(h('div', { className: 'full' }, img, h('label', { className: 'btn sm ghost', style: { marginTop: '6px' } }, '画像を変える', file)));
+  } else {
+    body.appendChild(h('label', { className: 'full' }, '文字（改行もできます）',
+      h('textarea', { rows: 2, maxLength: 200, value: L.text || '', placeholder: '例：初見でAPできた！',
+        oninput: e => { L.text = e.target.value; ttl.textContent = layerTitle(L); changed(); } })));
+  }
+  const sel = (items, val, onch) => {
+    const s = h('select', { onchange: e => onch(e.target.value) });
+    items.forEach(it => s.appendChild(h('option', { value: it.id, textContent: it.name, selected: it.id === val })));
+    return s;
+  };
+  body.appendChild(h('label', {}, '出す場面', sel(LAYER_PHASES, L.phase, v => upd('phase', v))));
+  body.appendChild(h('label', {}, '登場アニメ', sel([{ id: '', name: 'いつもの（アニメ設定と同じ）' }, ...ENTRANCES], L.anim || '', v => upd('anim', v))));
+
+  const grid = h('div', { className: 'grid9' });
+  POSITIONS.forEach(p => {
+    const b = h('button', { type: 'button', title: p, className: L.pos === p ? 'on' : '' });
+    b.onclick = () => { L.pos = p; [...grid.children].forEach(x => x.classList.toggle('on', x === b)); changed(); };
+    grid.appendChild(b);
+  });
+  body.appendChild(h('label', {}, '位置', grid));
+
+  const range = (label, k, min, max, step, unit) => {
+    const val = h('b', { textContent: (L[k] ?? 0) + unit });
+    return h('label', {}, label, ' ', val, h('input', { type: 'range', min, max, step, value: L[k] ?? 0,
+      oninput: e => { L[k] = +e.target.value; val.textContent = e.target.value + unit; changed(); } }));
+  };
+  body.appendChild(L.type === 'image' ? range('大きさ（画面の幅に対して）', 'size', 3, 100, 1, '%') : range('大きさ', 'size', 16, 200, 2, 'px'));
+  body.appendChild(range('横にずらす', 'dx', -50, 50, 0.5, '%'));
+  body.appendChild(range('縦にずらす', 'dy', -50, 50, 0.5, '%'));
+  if (L.type === 'image') body.appendChild(range('不透明度', 'opacity', 10, 100, 1, '%'));
+  else {
+    body.appendChild(h('label', {}, '色', h('input', { type: 'color', value: L.color || '#ffffff', oninput: e => upd('color', e.target.value) })));
+    const st = h('div', { className: 'mini-chips' });
+    const drawSt = () => {
+      st.innerHTML = '';
+      TEXT_STYLES.forEach(s => st.appendChild(h('button', { type: 'button', textContent: s.name, className: L.style === s.id ? 'on' : '',
+        onclick: () => { L.style = s.id; drawSt(); changed(); } })));
+    };
+    drawSt();
+    body.appendChild(h('label', { className: 'full' }, 'スタイル', st));
+  }
+  const num = (label, k) => h('label', {}, label, h('input', { type: 'number', min: 0, max: 600, step: 0.1, value: L[k] ?? 0,
+    oninput: e => { const v = parseFloat(e.target.value); L[k] = isNaN(v) ? 0 : Math.max(0, v); changed(); } }));
+  body.appendChild(num('何秒から出す', 'from'));
+  body.appendChild(num('何秒まで（0 = 最後まで）', 'to'));
+  body.appendChild(h('p', { className: 'note full', style: { margin: 0 }, textContent: '秒数は、えらんだ場面の始まりから数えます（「ずっと」のときは動画の最初から）。' }));
+  card.appendChild(body);
+  return card;
+}
+// 画像を読み込んで、大きすぎるものは縮める（保存できる大きさにするため）
+function readImage(f) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        const s = Math.min(1, 900 / Math.max(im.width, im.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        res(c.toDataURL('image/png'));
+      };
+      im.onerror = rej; im.src = r.result;
+    };
+    r.onerror = rej; r.readAsDataURL(f);
+  });
+}
+$('#addText').onclick = () => {
+  const L = newTextLayer({ text: '' });
+  S.layers.push(L); openLayers.add(L.id); renderLayers(); changed();
+};
+$('#addImage').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const L = { id: uid(), type: 'image', src: await readImage(f), phase: 'all', pos: 'tr', dx: 0, dy: 0, size: 18,
+    opacity: 100, from: 0, to: 0, anim: '', hidden: false };
+  S.layers.push(L); openLayers.add(L.id); renderLayers(); changed();
+  e.target.value = '';
+};
+
+// ---- プリセット ----
+const PRESET_KEY = 'prskvm_presets';
+function loadPresets() { try { return JSON.parse(localStorage.getItem(PRESET_KEY) || '[]'); } catch (e) { return []; } }
+function savePresets(list) {
+  try { localStorage.setItem(PRESET_KEY, JSON.stringify(list)); return true; }
+  catch (e) { alert('保存できませんでした（画像が大きすぎる可能性があります）。「ファイルに書き出す」なら保存できます。'); return false; }
+}
+function pickStyle() { return clone(Object.fromEntries(STYLE_KEYS.map(k => [k, S[k]]))); }
+function applyStyle(data) {
+  if (!data || typeof data !== 'object') return;
+  for (const k of STYLE_KEYS) if (k in data) S[k] = clone(data[k]);
+  S.sz = { ...DEFAULTS.sz, ...(S.sz || {}) };
+  if (!Array.isArray(S.layers)) S.layers = [];
+  S.layers.forEach(L => L.id = L.id || uid());
+  initForm(); sizeOut();
+  loadFont(S.font).then(renderAt);
+  changed();
+}
+function renderPresets() {
+  const box = $('#presetList'); box.innerHTML = '';
+  const list = loadPresets();
+  if (!list.length) box.appendChild(h('p', { className: 'note', textContent: '保存したプリセットはまだありません。' }));
+  list.forEach((p, i) => box.appendChild(h('div', { className: 'preset' },
+    h('span', {}, p.name, ' ', h('small', { textContent: p.at ? new Date(p.at).toLocaleString('ja-JP') : '' })),
+    h('button', { className: 'btn sm', type: 'button', textContent: '読み込む', onclick: () => applyStyle(p.data) }),
+    h('button', { className: 'btn sm ghost', type: 'button', textContent: '上書き', onclick: () => { list[i] = { ...p, data: pickStyle(), at: Date.now() }; if (savePresets(list)) renderPresets(); } }),
+    h('button', { className: 'icon-btn', type: 'button', textContent: '✕', title: '削除', onclick: () => { list.splice(i, 1); savePresets(list); renderPresets(); } }),
+  )));
+}
+$('#presetSave').onclick = () => {
+  const name = $('#presetName').value.trim() || `プリセット ${loadPresets().length + 1}`;
+  const list = loadPresets();
+  list.push({ name, data: pickStyle(), at: Date.now() });
+  if (savePresets(list)) { $('#presetName').value = ''; renderPresets(); }
+};
+$('#presetExport').onclick = () => {
+  const blob = new Blob([JSON.stringify({ app: 'prsk-video-maker', version: 1, data: pickStyle() }, null, 2)], { type: 'application/json' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: `prsk-preset-${new Date().toISOString().slice(0, 10)}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+$('#presetImport').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try { const j = JSON.parse(r.result); applyStyle(j.data || j); }
+    catch (err) { alert('読み込めませんでした（プリセットのファイルではないようです）。'); }
+  };
+  r.readAsText(f); e.target.value = '';
+};
+$('#presetReset').onclick = () => { if (confirm('見た目・アニメ・追加した文字や画像を、はじめの設定にもどしますか？')) applyStyle(DEFAULTS); };
+
 function changed() {
   savePrefs();
   if (curStep === 5) updateSummary();
-  if (!running) { clearTimeout(changeTimer); changeTimer = setTimeout(() => showPhase(curPhase, true), 30); }
+  renderAt();
 }
 
-// ---- プレビュー ----
+// ---- 出力サイズ ----
 function outSize() {
   const w = vid.videoWidth || 1920, h = vid.videoHeight || 1080;
   // 出力の縦横比（元のまま / 横 / 縦）
@@ -326,28 +589,91 @@ function sizeOut() {
   $('#zoomRow').hidden = !aspectDiffers();
 }
 
-let curPhase = 'play';
-document.querySelectorAll('#phaseTabs button').forEach(b => b.onclick = () => { stopAll(); showPhase(b.dataset.p); });
-function setTab(p) { document.querySelectorAll('#phaseTabs button').forEach(b => b.classList.toggle('on', b.dataset.p === p)); }
-
-// 場面ごとの「見本の瞬間」を1枚描く
-let phaseFrameAt = null;
-async function showPhase(p, quick) {
-  curPhase = p; setTab(p);
+// ---- プレビュー（場面と時間をえらんで1枚描く） ----
+let curPhase = 'play', curT = 0;
+$$('#phaseTabs button').forEach(b => b.onclick = () => { stopAll(); showPhase(b.dataset.p); });
+function setTab(p) { $$('#phaseTabs button').forEach(b => b.classList.toggle('on', b.dataset.p === p)); }
+// プレビュー用の場面の長さ（オフの場面も見本として見られるように）
+function phaseDur(p) {
   const tl = timeline();
-  const at = p === 'intro' ? S.start
-    : p === 'play' ? S.start + Math.min(3, tl.play / 2)
-    : Math.max(S.start, S.end - 0.05);
-  if (!quick || phaseFrameAt !== at) { await seek(at); phaseFrameAt = at; }
-  if (running) return;
-  const sample = { intro: Math.min(1.6, tl.intro ? tl.intro - 0.5 : 1.6), play: 2, result: 2.4, end: 1.6 }[p];
-  const tlx = { ...tl, intro: tl.intro || 3, end: tl.end || 4 };
-  renderFrame(octx, out.width, out.height, p, sample, S, vid, tlx);
+  return { intro: tl.intro || +S.introSec || 3, play: Math.max(0.1, tl.play), result: tl.result || +S.resultSec || 4, end: tl.end || +S.endSec || 4 }[p];
+}
+// アニメが終わったあたりの見本の時間
+function sampleT(p) {
+  const d = phaseDur(p);
+  const base = { intro: 1.8, play: Math.min(3, d / 2), result: 2.4, end: 1.8 }[p];
+  return clamp(p === 'play' ? base : base / Math.min(1, S.speed), 0, Math.max(0, d - 0.6));
+}
+function showPhase(p) {
+  curPhase = p; setTab(p);
+  curT = sampleT(p);
   $('#prevNote').textContent = (p === 'intro' && !S.introOn) ? 'タイトル画面はオフになっています（見本を表示中）'
     : (p === 'result' && !S.resultOn) ? '結果演出はオフになっています（見本を表示中）'
     : (p === 'end' && !(S.subOn || S.likeOn)) ? '最後の画面はオフになっています（見本を表示中）'
-    : '設定を変えるとすぐプレビューに反映されます';
+    : '設定を変えるとすぐ反映されます。下のバーで場面の中の時間を動かせます';
+  renderAt();
 }
+function updateScrub() {
+  const d = phaseDur(curPhase);
+  $('#scrub').value = Math.round(curT / d * 1000);
+  $('#scrubTxt').textContent = `${curT.toFixed(2)}s / ${d.toFixed(1)}s`;
+}
+function frameAt(p, t) { return p === 'intro' ? S.start : p === 'play' ? S.start + t : Math.max(S.start, S.end - 0.05); }
+// 連続で呼ばれてもシークは1つずつ（間の分はとばす）
+let rendering = false, renderAgain = false;
+async function renderAt() {
+  if (curStep < 3 || running || phaseAnim) return;
+  if (rendering) { renderAgain = true; return; }
+  rendering = true;
+  do {
+    renderAgain = false;
+    const p = curPhase;
+    curT = clamp(curT, 0, phaseDur(p));
+    const at = frameAt(p, curT);
+    if (Math.abs(vid.currentTime - at) > 0.01) await seek(at);
+    if (running || phaseAnim) break;
+    renderFrame(octx, out.width, out.height, p, curT, S, vid, timeline());
+    updateScrub();
+  } while (renderAgain);
+  rendering = false;
+}
+$('#scrub').oninput = e => {
+  stopPhaseAnim();
+  curT = e.target.value / 1000 * phaseDur(curPhase);
+  renderAt();
+};
+
+// この場面だけ動かして見る
+let phaseAnim = null;
+function stopPhaseAnim() {
+  if (!phaseAnim) return;
+  phaseAnim.stop = true; phaseAnim = null;
+  if (curPhase === 'play') vid.pause();
+  $('#phasePlay').textContent = '▶ この場面';
+}
+$('#phasePlay').onclick = async () => {
+  if (phaseAnim) { stopPhaseAnim(); renderAt(); return; }
+  if (running) return;
+  const p = curPhase, d = phaseDur(p);
+  if (curT >= d - 0.05) curT = 0;
+  const tok = { stop: false }; phaseAnim = tok;
+  $('#phasePlay').textContent = '■ 止める';
+  if (p === 'play') { await ensureAudio(); await seek(S.start + curT); if (tok.stop) return; await vid.play(); }
+  else await seek(frameAt(p, 0));
+  let last = performance.now();
+  const tick = now => {
+    if (tok.stop) return;
+    if (p === 'play') curT = vid.currentTime - S.start; else curT += (now - last) / 1000;
+    last = now;
+    const done = curT >= d;
+    if (done) curT = d;
+    renderFrame(octx, out.width, out.height, p, curT, S, vid, timeline());
+    updateScrub();
+    if (done) { stopPhaseAnim(); return; }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+};
 
 // ---- 音（再生と録音の両方に流す） ----
 let actx = null, audioDest = null;
@@ -366,6 +692,7 @@ async function ensureAudio() {
 let running = null;
 function stopAll() {
   if (running) running.stop();
+  stopPhaseAnim();
   pausTrim();
 }
 
@@ -377,7 +704,7 @@ async function runSequence(onFrame) {
   running = token;
   vid.pause();
   await seek(S.start);
-  const order = ['intro', 'play', 'result', 'end'].filter(p => tl[p] > 0);
+  const order = PHASES.filter(p => tl[p] > 0);
   let idx = 0, phase = order[0], phaseStart = performance.now(), offset = 0;
   if (phase === 'play') await vid.play();
   return new Promise(resolve => {
@@ -395,7 +722,7 @@ async function runSequence(onFrame) {
         if (vid.currentTime >= S.end - 0.001 || vid.ended) { vid.pause(); next(now); if (!phase) return finish(true); t = 0; }
       } else {
         t = (now - phaseStart) / 1000;
-        if (t >= tl[phase]) { next(now); if (!phase) return finish(true); t = phase === 'play' ? 0 : 0; }
+        if (t >= tl[phase]) { next(now); if (!phase) return finish(true); t = 0; }
       }
       setTab(phase);
       renderFrame(octx, out.width, out.height, phase, Math.max(0, t), S, vid, tl);
@@ -438,6 +765,7 @@ $('#exportBtn').onclick = async () => {
   if (!mime) { updateSummary(); return; }
   sizeOut();
   await ensureAudio();
+  await loadFont(S.font);
   const stream = out.captureStream(S.fps);
   audioDest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
   const px = out.width * out.height;
@@ -451,13 +779,12 @@ $('#exportBtn').onclick = async () => {
   const stopped = new Promise(r => rec.onstop = r);
 
   $('#exportBtn').disabled = true; $('#cancelExp').hidden = false; $('#dlLink').hidden = true;
-  $('#prog').hidden = false; $('#prevPlay').disabled = true;
+  $('#prog').hidden = false; $('#prevPlay').disabled = true; $('#phasePlay').disabled = true;
   const setProg = (t, total) => {
     const p = Math.min(100, t / total * 100);
     $('#progBar').style.width = p + '%';
     $('#progTxt').textContent = `書き出し中… ${Math.floor(p)}%（${fmt(t)} / ${fmt(total)}）`;
   };
-  // 最初の1枚を描いてから録画を始める
   rec.start(1000);
   const ok = await runSequence(setProg);
   await new Promise(r => setTimeout(r, 200));
@@ -465,7 +792,7 @@ $('#exportBtn').onclick = async () => {
   await stopped;
   stream.getVideoTracks().forEach(t => t.stop());
 
-  $('#exportBtn').disabled = false; $('#cancelExp').hidden = true; $('#prevPlay').disabled = false;
+  $('#exportBtn').disabled = false; $('#cancelExp').hidden = true; $('#prevPlay').disabled = false; $('#phasePlay').disabled = false;
   if (!ok) { $('#progTxt').textContent = '中止しました'; $('#progBar').style.width = '0'; showPhase(curPhase); return; }
   const blob = new Blob(chunks, { type: mime.split(';')[0] });
   if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
@@ -485,4 +812,4 @@ $('#cancelExp').onclick = () => stopAll();
 // ---- 起動 ----
 initForm();
 go(1);
-document.fonts && document.fonts.load(`900 40px ${FONT}`).then(() => curStep >= 3 && showPhase(curPhase, true));
+loadFont(S.font).then(renderAt);

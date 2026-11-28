@@ -6,12 +6,12 @@
 <title>プロセカ動画メーカー</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=0.2">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800;900&family=Zen+Maru+Gothic:wght@900&family=Dela+Gothic+One&family=Mochiy+Pop+One&family=RocknRoll+One&family=Kosugi+Maru&family=Noto+Sans+JP:wght@900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=0.3">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="dot"></span>プロセカ動画メーカー <small>v0.2</small></div>
+  <div class="brand"><span class="dot"></span>プロセカ動画メーカー <small>v0.3</small></div>
   <ol class="steps" id="steps">
     <li data-step="1">動画</li>
     <li data-step="2">切り抜き</li>
@@ -104,41 +104,105 @@
 
       <!-- STEP 4: 仕上げ -->
       <section class="step" id="step4" hidden>
-        <h2>仕上げ・追加したいこと</h2>
-        <label class="f">追加したいこと（自由に書けます）
-          <textarea id="extra" rows="3" maxlength="200" placeholder="例：初見でAPできた！ / 自己ベスト更新 / 次は○○やります"></textarea>
-        </label>
-        <div class="f">↑ をどこに出す？
-          <div class="chips" id="extraPosChips"></div>
+        <h2>仕上げ</h2>
+        <div class="subtabs" id="subTabs">
+          <button data-t="anim" class="on">アニメ</button>
+          <button data-t="look">見た目</button>
+          <button data-t="layers">追加（文字・画像）</button>
+          <button data-t="preset">プリセット</button>
         </div>
-        <div class="f">演出
-          <label class="sw"><input type="checkbox" id="introOn"><span></span>最初にタイトル画面</label>
-          <div class="sub-opt"><label class="sw small"><input type="checkbox" id="introShowResult"><span></span>タイトルで結果も見せる（ネタバレ）</label></div>
-          <label class="sw"><input type="checkbox" id="hudOn"><span></span>プレイ中に曲名・難易度を表示</label>
-          <label class="sw"><input type="checkbox" id="resultOn"><span></span>プレイ後に結果演出</label>
-        </div>
-        <div class="f">画面の向き
-          <div class="chips" id="aspectChips"></div>
-        </div>
-        <div class="f" id="zoomRow">映像の入れ方（向きが元の動画とちがうとき）
-          <div class="chips" id="zoomChips"></div>
-        </div>
-        <div class="f">長さ（秒）
-          <div class="nums">
-            <label>タイトル<input type="number" id="introSec" min="1" max="10" step="0.5"></label>
-            <label>結果<input type="number" id="resultSec" min="1" max="10" step="0.5"></label>
-            <label>最後<input type="number" id="endSec" min="1" max="10" step="0.5"></label>
+
+        <!-- アニメ -->
+        <div class="pane" data-pane="anim">
+          <div class="f">登場アニメ（文字やパネルの出かた）
+            <div class="chips" id="entChips"></div>
+          </div>
+          <div class="f">結果・登録お願いの文字の出かた
+            <div class="chips" id="entResChips"></div>
+          </div>
+          <div class="f">イージング（動きの勢い）
+            <div class="ease-row">
+              <div class="chips" id="easeChips"></div>
+              <canvas id="easeCurve" width="240" height="160"></canvas>
+            </div>
+          </div>
+          <label class="f">アニメの速さ <b id="speedVal"></b>
+            <input type="range" id="speed" min="0.5" max="2" step="0.05">
+          </label>
+          <div class="f">場面の切り替え
+            <div class="chips" id="transChips"></div>
+          </div>
+          <div class="f">演出
+            <label class="sw"><input type="checkbox" id="introOn"><span></span>最初にタイトル画面</label>
+            <div class="sub-opt"><label class="sw small"><input type="checkbox" id="introShowResult"><span></span>タイトルで結果も見せる（ネタバレ）</label></div>
+            <label class="sw"><input type="checkbox" id="hudOn"><span></span>プレイ中に曲名・難易度を表示</label>
+            <label class="sw"><input type="checkbox" id="resultOn"><span></span>プレイ後に結果演出</label>
+            <label class="sw"><input type="checkbox" id="sparkle"><span></span>結果画面のキラキラ</label>
+          </div>
+          <div class="f">長さ（秒）
+            <div class="nums">
+              <label>タイトル<input type="number" id="introSec" min="1" max="15" step="0.5"></label>
+              <label>結果<input type="number" id="resultSec" min="1" max="15" step="0.5"></label>
+              <label>最後<input type="number" id="endSec" min="1" max="15" step="0.5"></label>
+            </div>
           </div>
         </div>
-        <div class="f">テーマ色
-          <div class="chips" id="themeChips"></div>
+
+        <!-- 見た目 -->
+        <div class="pane" data-pane="look" hidden>
+          <div class="f">画面の向き
+            <div class="chips" id="aspectChips"></div>
+          </div>
+          <div class="f" id="zoomRow">映像の入れ方（向きが元の動画とちがうとき）
+            <div class="chips" id="zoomChips"></div>
+          </div>
+          <div class="f">テーマ色
+            <div class="chips" id="themeChips"></div>
+            <label class="colorrow" id="customColorRow"><input type="color" id="customColor"> 好きな色をえらぶ</label>
+          </div>
+          <div class="f">フォント
+            <div class="chips fonts" id="fontChips"></div>
+          </div>
+          <div class="f">プレイ中の表示の位置
+            <div class="chips" id="hudPosChips"></div>
+          </div>
+          <div class="f">大きさ
+            <div class="sliders">
+              <label>タイトル <b data-szv="title"></b><input type="range" data-sz="title" min="50" max="160" step="5"></label>
+              <label>プレイ中の表示 <b data-szv="hud"></b><input type="range" data-sz="hud" min="50" max="180" step="5"></label>
+              <label>結果画面 <b data-szv="result"></b><input type="range" data-sz="result" min="50" max="160" step="5"></label>
+              <label>最後の画面 <b data-szv="end"></b><input type="range" data-sz="end" min="50" max="160" step="5"></label>
+            </div>
+          </div>
         </div>
+
+        <!-- 追加（レイヤー） -->
+        <div class="pane" data-pane="layers" hidden>
+          <p class="note">好きな文字や画像を、好きな場面・位置・時間に出せます。上にあるものほど奥に描かれます。</p>
+          <div id="layerList"></div>
+          <div class="addrow">
+            <button class="btn sm" id="addText">＋ 文字を追加</button>
+            <label class="btn sm">＋ 画像を追加<input type="file" id="addImage" accept="image/*" hidden></label>
+          </div>
+        </div>
+
+        <!-- プリセット -->
+        <div class="pane" data-pane="preset" hidden>
+          <p class="note">見た目・アニメ・追加した文字や画像の設定をまとめて保存できます（曲名や結果は保存しません）。</p>
+          <div class="addrow"><input type="text" id="presetName" placeholder="プリセットの名前" maxlength="30"><button class="btn sm" id="presetSave">保存</button></div>
+          <div id="presetList" class="presets"></div>
+          <div class="addrow">
+            <button class="btn sm ghost" id="presetExport">ファイルに書き出す</button>
+            <label class="btn sm ghost">ファイルから読み込む<input type="file" id="presetImport" accept=".json,application/json" hidden></label>
+            <button class="btn sm ghost" id="presetReset">はじめの設定にもどす</button>
+          </div>
+        </div>
+
         <div class="actions">
           <button class="btn ghost" data-go="3">← もどる</button>
           <button class="btn primary" data-go="5">つぎへ</button>
         </div>
       </section>
-
       <!-- STEP 5: 書き出し -->
       <section class="step" id="step5" hidden>
         <h2>書き出し</h2>
@@ -171,8 +235,10 @@
             <button data-p="result">結果</button>
             <button data-p="end">最後</button>
           </div>
+          <button class="btn sm ghost" id="phasePlay">▶ この場面</button>
           <button class="btn sm" id="prevPlay">▶ 通しで再生</button>
         </div>
+        <div class="scrub"><input type="range" id="scrub" min="0" max="1000" value="0"><span id="scrubTxt"></span></div>
         <p class="note small" id="prevNote">設定を変えるとすぐプレビューに反映されます</p>
       </div>
     </div>
@@ -183,7 +249,7 @@
 <video id="vid" playsinline preload="auto"></video>
 <video id="thumbVid" muted playsinline preload="auto"></video>
 
-<script src="render.js?v=0.2"></script>
-<script src="app.js?v=0.2"></script>
+<script src="render.js?v=0.3"></script>
+<script src="app.js?v=0.3"></script>
 </body>
 </html>
