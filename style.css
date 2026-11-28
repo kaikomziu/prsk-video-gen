@@ -4,6 +4,7 @@
   --r:14px;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--tx);font-family:"M PLUS Rounded 1c",system-ui,sans-serif;}
 body{min-height:100vh}
 button,input,textarea{font:inherit;color:inherit}
