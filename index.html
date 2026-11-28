@@ -7,11 +7,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=0.1.1">
+<link rel="stylesheet" href="style.css?v=0.2">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="dot"></span>プロセカ動画メーカー <small>v0.1</small></div>
+  <div class="brand"><span class="dot"></span>プロセカ動画メーカー <small>v0.2</small></div>
   <ol class="steps" id="steps">
     <li data-step="1">動画</li>
     <li data-step="2">切り抜き</li>
@@ -117,6 +117,12 @@
           <label class="sw"><input type="checkbox" id="hudOn"><span></span>プレイ中に曲名・難易度を表示</label>
           <label class="sw"><input type="checkbox" id="resultOn"><span></span>プレイ後に結果演出</label>
         </div>
+        <div class="f">画面の向き
+          <div class="chips" id="aspectChips"></div>
+        </div>
+        <div class="f" id="zoomRow">映像の入れ方（向きが元の動画とちがうとき）
+          <div class="chips" id="zoomChips"></div>
+        </div>
         <div class="f">長さ（秒）
           <div class="nums">
             <label>タイトル<input type="number" id="introSec" min="1" max="10" step="0.5"></label>
@@ -177,7 +183,7 @@
 <video id="vid" playsinline preload="auto"></video>
 <video id="thumbVid" muted playsinline preload="auto"></video>
 
-<script src="render.js?v=0.1.1"></script>
-<script src="app.js?v=0.1.1"></script>
+<script src="render.js?v=0.2"></script>
+<script src="app.js?v=0.2"></script>
 </body>
 </html>

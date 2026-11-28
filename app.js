@@ -21,6 +21,16 @@ const QUALS = [
   { id: '720', name: '720p' },
 ];
 const FPSS = [{ id: 30, name: '30fps' }, { id: 60, name: '60fps' }];
+const ASPECTS = [
+  { id: 'source', name: '元の動画のまま' },
+  { id: '16:9', name: '横（16:9）' },
+  { id: '9:16', name: '縦（9:16）ショート向け' },
+];
+const ZOOMS = [
+  { id: 'fit', name: '全体を見せる' },
+  { id: 'mid', name: '少し拡大' },
+  { id: 'fill', name: '画面いっぱい（はみ出しはカット）' },
+];
 
 // ---- 状態 ----
 const S = {
@@ -31,11 +41,11 @@ const S = {
   extra: '', extraPos: 'result',
   introOn: true, introShowResult: false, hudOn: true, resultOn: true,
   introSec: 3, resultSec: 4, endSec: 4, theme: 'teal',
-  quality: 'source', fps: 30,
+  quality: 'source', fps: 30, aspect: 'source', zoom: 'fit',
 };
 // 次回も残しておく設定
 const KEEP = ['subOn', 'subText', 'likeOn', 'likeText', 'channel', 'extraPos', 'introOn', 'introShowResult',
-  'hudOn', 'resultOn', 'introSec', 'resultSec', 'endSec', 'theme', 'quality', 'fps', 'customShibari', 'diff'];
+  'hudOn', 'resultOn', 'introSec', 'resultSec', 'endSec', 'theme', 'quality', 'fps', 'customShibari', 'diff', 'aspect', 'zoom'];
 try {
   const saved = JSON.parse(localStorage.getItem('prskvm') || '{}');
   for (const k of KEEP) if (k in saved) S[k] = saved[k];
@@ -264,6 +274,8 @@ function initForm() {
   chips($('#themeChips'), THEMES, () => S.theme, v => S.theme = v, t => t.a);
   chips($('#qualChips'), QUALS, () => S.quality, v => { S.quality = v; sizeOut(); });
   chips($('#fpsChips'), FPSS, () => S.fps, v => S.fps = v);
+  chips($('#aspectChips'), ASPECTS, () => S.aspect, v => { S.aspect = v; sizeOut(); });
+  chips($('#zoomChips'), ZOOMS, () => S.zoom, v => S.zoom = v);
   renderShibari();
 
   const bindText = (id, key) => { const el = $('#' + id); el.value = S[key]; el.oninput = () => { S[key] = el.value; changed(); }; };
@@ -292,16 +304,26 @@ function changed() {
 // ---- プレビュー ----
 function outSize() {
   const w = vid.videoWidth || 1920, h = vid.videoHeight || 1080;
-  let s = 1;
-  if (S.quality === 'source') s = Math.min(1, 2560 / Math.max(w, h));
-  else s = (+S.quality) / Math.min(w, h);
+  // 出力の縦横比（元のまま / 横 / 縦）
+  const ar = S.aspect === '16:9' ? 16 / 9 : S.aspect === '9:16' ? 9 / 16 : w / h;
+  // 短い辺の長さ：元の画質なら元動画の短い辺、それ以外は指定の値
+  let short = S.quality === 'source' ? Math.min(w, h) : +S.quality;
+  let long = short * Math.max(ar, 1 / ar);
+  if (long > 2560) { short *= 2560 / long; long = 2560; }
   const even = x => Math.max(2, Math.round(x / 2) * 2);
-  return { W: even(w * s), H: even(h * s) };
+  return ar >= 1 ? { W: even(long), H: even(short) } : { W: even(short), H: even(long) };
+}
+// 出力と元動画の向きがちがうか（映像の入れ方の設定が効くか）
+function aspectDiffers() {
+  const { W, H } = outSize();
+  const w = vid.videoWidth || 1920, h = vid.videoHeight || 1080;
+  return Math.abs(W / H - w / h) > 0.02;
 }
 function sizeOut() {
   const { W, H } = outSize();
   if (out.width !== W || out.height !== H) { out.width = W; out.height = H; }
   out.style.aspectRatio = `${W}/${H}`;
+  $('#zoomRow').hidden = !aspectDiffers();
 }
 
 let curPhase = 'play';

@@ -47,19 +47,84 @@ function fitFont(ctx, text, maxW, px, w = 900) {
 
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
 
-// ---- 映像を描く（はみ出さないように中央にフィット） ----
+// ---- 映像を描く ----
+// 映像の入れ方（fit=全体 / mid=少し拡大 / fill=画面いっぱい）。renderFrame で毎回セットする
+let curZoom = 'fit';
+
+// 映像を置く四角形
+function videoRect(W, H, v) {
+  const vw = v.videoWidth || 16, vh = v.videoHeight || 9;
+  const fit = Math.min(W / vw, H / vh), cov = Math.max(W / vw, H / vh);
+  const s = curZoom === 'fill' ? cov : curZoom === 'mid' ? fit + (cov - fit) * 0.45 : fit;
+  const w = vw * s, h = vh * s;
+  return { x: (W - w) / 2, y: (H - h) / 2, w, h };
+}
+
+// ぼかした映像で画面全体を埋める（小さく描いてから引きのばすので軽い）
+const blurCanvas = document.createElement('canvas');
+const bctx = blurCanvas.getContext('2d');
+function drawBlurCover(ctx, W, H, v, strength) {
+  const k = Math.max(4, Math.min(24, strength / 2)); // 縮小率（強いほど小さく）
+  const bw = Math.max(16, Math.round(W / k)), bh = Math.max(16, Math.round(H / k));
+  if (blurCanvas.width !== bw || blurCanvas.height !== bh) { blurCanvas.width = bw; blurCanvas.height = bh; }
+  const cov = Math.max(bw / v.videoWidth, bh / v.videoHeight) * 1.1;
+  const w = v.videoWidth * cov, h = v.videoHeight * cov;
+  bctx.filter = 'blur(2px)';
+  bctx.drawImage(v, (bw - w) / 2, (bh - h) / 2, w, h);
+  bctx.filter = 'none';
+  ctx.save();
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(blurCanvas, 0, 0, W, H);
+  ctx.restore();
+}
+
 function drawVideo(ctx, W, H, v, blur = 0, dark = 0) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
   if (v && v.videoWidth) {
-    const s = Math.min(W / v.videoWidth, H / v.videoHeight) * (blur ? 1.08 : 1);
-    const w = v.videoWidth * s, h = v.videoHeight * s;
-    ctx.save();
-    if (blur) ctx.filter = `blur(${blur}px)`;
-    ctx.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
-    ctx.restore();
+    if (blur) drawBlurCover(ctx, W, H, v, blur);
+    else {
+      const r = videoRect(W, H, v);
+      // 上下・左右にすき間ができるときは、ぼかした映像で埋める
+      if (r.w < W - 1 || r.h < H - 1) {
+        drawBlurCover(ctx, W, H, v, 40);
+        ctx.fillStyle = 'rgba(6,8,18,.45)'; ctx.fillRect(0, 0, W, H);
+        ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = Math.min(W, H) * 0.03;
+        ctx.fillStyle = '#000'; ctx.fillRect(r.x, r.y, r.w, r.h); ctx.restore();
+      }
+      ctx.drawImage(v, r.x, r.y, r.w, r.h);
+    }
   }
   if (dark) { ctx.fillStyle = `rgba(6,8,18,${dark})`; ctx.fillRect(0, 0, W, H); }
+}
+
+// 長い曲名は2行に分けて描く（縦画面向け）。使った高さを返す
+function drawTitle(ctx, text, cx, cy, maxW, px, u) {
+  let lines = [text];
+  ctx.font = font(px, 900);
+  if (ctx.measureText(text).width > maxW * 1.45 && text.length >= 6) {
+    // 真ん中に近い区切り（空白・記号）で分ける。無ければ文字数の半分
+    const mid = text.length / 2;
+    let cut = -1, best = 1e9;
+    for (let i = 1; i < text.length - 1; i++) {
+      if (!/[\s・\-~〜／/(（]/.test(text[i]) || Math.abs(i - mid) >= best) continue;
+      best = Math.abs(i - mid);
+      cut = /[\s(（]/.test(text[i]) ? i : i + 1; // 「・」などは1行目の終わりに残す
+    }
+    if (cut < 0 || best > text.length / 4) cut = Math.ceil(mid);
+    lines = [text.slice(0, cut).trim(), text.slice(cut).trim()];
+  }
+  let size = px;
+  for (const ln of lines) { ctx.font = font(px, 900); const m = ctx.measureText(ln).width; if (m > maxW) size = Math.min(size, px * maxW / m); }
+  ctx.font = font(size, 900);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  const lh = size * 1.18, top = cy - lh * (lines.length - 1) / 2;
+  lines.forEach((ln, i) => {
+    ctx.lineWidth = size * 0.14; ctx.strokeStyle = 'rgba(0,0,0,.5)';
+    ctx.strokeText(ln, cx, top + i * lh);
+    ctx.fillStyle = '#fff'; ctx.fillText(ln, cx, top + i * lh);
+  });
+  return lh * lines.length;
 }
 
 // 難易度のバッジ（例：MASTER 32）
@@ -213,20 +278,17 @@ function drawIntro(ctx, W, H, u, S, v, t, dur) {
   const a2 = easeOut((t - 0.15) / 0.5);
   ctx.globalAlpha = (1 - out) * a2;
   const song = S.song || '曲名';
-  const px = fitFont(ctx, song, W * 0.86, 110 * u, 900);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round'; ctx.lineWidth = px * 0.14; ctx.strokeStyle = 'rgba(0,0,0,.5)';
   const sy = cy - 40 * u + (1 - a2) * 30 * u;
-  ctx.strokeText(song, cx, sy);
-  ctx.fillStyle = '#fff'; ctx.fillText(song, cx, sy);
+  const th2 = drawTitle(ctx, song, cx, sy, W * 0.86, 110 * u, u);
+  const extraH = Math.max(0, th2 - 130 * u) / 2; // 2行になったぶん下へずらす
 
   const a3 = easeOut((t - 0.35) / 0.5);
   ctx.globalAlpha = (1 - out) * a3;
-  drawDiffBadge(ctx, cx, cy + 80 * u, S, u, 1.1);
-  let y = cy + 150 * u;
+  drawDiffBadge(ctx, cx, cy + 80 * u + extraH, S, u, 1.1);
+  let y = cy + 150 * u + extraH;
   if (S.shibari.length) { drawTags(ctx, ['縛り', ...S.shibari], cx, y, u, 'center', 28, W * 0.9); y += 70 * u; }
   if (S.introShowResult) {
-    drawResultText(ctx, S, cx, cy - 190 * u, u, W * 0.7, 80, t, clamp((t - 0.5) / 0.6));
+    drawResultText(ctx, S, cx, cy - 190 * u - extraH, u, W * 0.7, 80, t, clamp((t - 0.5) / 0.6));
   }
   if (S.extraPos === 'intro' && S.extra) {
     ctx.globalAlpha = (1 - out) * easeOut((t - 0.55) / 0.5);
@@ -235,17 +297,23 @@ function drawIntro(ctx, W, H, u, S, v, t, dur) {
   ctx.restore();
 }
 
-function drawHud(ctx, W, H, u, S, t) {
+function drawHud(ctx, W, H, u, S, t, v) {
+  if (W < H) u *= 1.25; // 縦画面はスマホで見るので少し大きめ
   const th = themeOf(S.theme);
   const a = easeOut(t / 0.6);
+  // 縦画面で映像の上下にすき間があるときは、パネルとテロップをそのすき間に置く
+  const r = v && v.videoWidth ? videoRect(W, H, v) : { x: 0, y: 0, w: W, h: H };
+  const ph = 110 * u, tagH = S.shibari.length ? 50 * u : 0;
+  const gapTop = r.y > ph + tagH + 50 * u;
+  const gapBottom = H - (r.y + r.h) > 110 * u;
   ctx.save();
   ctx.globalAlpha = a;
-  const x = 36 * u - (1 - a) * 60 * u, y = 30 * u;
+  const x = 36 * u - (1 - a) * 60 * u;
+  const y = gapTop ? r.y - ph - tagH - 30 * u : 30 * u;
   const song = S.song || '曲名';
   ctx.font = font(36 * u, 900);
-  const sw = Math.min(ctx.measureText(song).width, W * 0.45);
+  const sw = Math.min(ctx.measureText(song).width, W * (W < H ? 0.8 : 0.45));
   // 曲名パネル
-  const ph = 110 * u;
   ctx.font = font(26 * u, 900);
   const bw = Math.max(sw, 260 * u) + 48 * u;
   ctx.save();
@@ -257,24 +325,30 @@ function drawHud(ctx, W, H, u, S, t) {
   ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText(song, x + 26 * u, y + 34 * u);
   drawDiffBadge(ctx, x + 24 * u, y + 78 * u, S, u, 0.6, 'left');
-  if (S.shibari.length) drawTags(ctx, S.shibari, x, y + ph + 12 * u, u, 'left', 20, W * 0.5);
+  if (S.shibari.length) drawTags(ctx, S.shibari, x, y + ph + 12 * u, u, 'left', 20, W * (W < H ? 0.85 : 0.5));
   ctx.restore();
+}
 
-  if (S.extraPos === 'play' && S.extra) {
-    ctx.save();
-    ctx.globalAlpha = easeOut((t - 0.4) / 0.6);
-    const line = S.extra.replace(/\n+/g, '　');
-    const px = fitFont(ctx, line, W * 0.8, 34 * u, 800);
-    const w = ctx.measureText(line).width + 48 * u, h = px * 1.8;
-    rr(ctx, W / 2 - w / 2, H - h - 28 * u, w, h, h / 2);
-    ctx.fillStyle = 'rgba(10,12,26,.7)'; ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(line, W / 2, H - h / 2 - 28 * u + 1 * u);
-    ctx.restore();
-  }
+// プレイ中に出す追加テキスト（テロップ）
+function drawTelop(ctx, W, H, u, S, t, v) {
+  if (S.extraPos !== 'play' || !S.extra) return;
+  const r = v && v.videoWidth ? videoRect(W, H, v) : { x: 0, y: 0, w: W, h: H };
+  ctx.save();
+  ctx.globalAlpha = easeOut((t - 0.4) / 0.6);
+  const line = S.extra.replace(/\n+/g, '　');
+  const px = fitFont(ctx, line, W * 0.84, 34 * u, 800);
+  const w = ctx.measureText(line).width + 48 * u, h = px * 1.8;
+  const below = H - (r.y + r.h) > h + 60 * u; // 映像の下にすき間があればそこへ
+  const ty = below ? r.y + r.h + 40 * u : H - h - 28 * u;
+  rr(ctx, W / 2 - w / 2, ty, w, h, h / 2);
+  ctx.fillStyle = 'rgba(10,12,26,.7)'; ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(line, W / 2, ty + h / 2 + 1 * u);
+  ctx.restore();
 }
 
 function drawResult(ctx, W, H, u, S, v, t) {
+  if (W < H) u *= 1.15; // 縦画面は余白が多いので少し大きく
   const th = themeOf(S.theme);
   const a = easeOut(t / 0.45);
   drawVideo(ctx, W, H, v, 0, 0);
@@ -376,7 +450,9 @@ function drawEnd(ctx, W, H, u, S, v, t, dur) {
 
 // 場面と時間を受け取って1枚描く
 function renderFrame(ctx, W, H, phase, t, S, v, tl) {
-  const u = Math.min(W / 1920, H / 1080);
+  // 文字の大きさの基準。縦画面は幅1080を基準にする
+  const u = H > W ? W / 1080 : Math.min(W / 1920, H / 1080);
+  curZoom = S.zoom || 'fit';
   ctx.save();
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.globalAlpha = 1; ctx.filter = 'none';
   if (phase === 'intro') drawIntro(ctx, W, H, u, S, v, t, tl.intro);
@@ -384,7 +460,8 @@ function renderFrame(ctx, W, H, phase, t, S, v, tl) {
     drawVideo(ctx, W, H, v);
     // タイトルが無いときは最初に黒からフェードイン
     if (!tl.intro && t < 0.4) { ctx.fillStyle = `rgba(0,0,0,${1 - t / 0.4})`; ctx.fillRect(0, 0, W, H); }
-    if (S.hudOn) drawHud(ctx, W, H, u, S, t);
+    if (S.hudOn) drawHud(ctx, W, H, u, S, t, v);
+    drawTelop(ctx, W, H, u, S, t, v);
   }
   else if (phase === 'result') drawResult(ctx, W, H, u, S, v, t);
   else if (phase === 'end') drawEnd(ctx, W, H, u, S, v, t, tl.end);
