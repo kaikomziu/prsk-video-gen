@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>プロセカ動画メーカー</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="dot"></span>プロセカ動画メーカー <small>v0.1</small></div>
+  <ol class="steps" id="steps">
+    <li data-step="1">動画</li>
+    <li data-step="2">切り抜き</li>
+    <li data-step="3">曲の情報</li>
+    <li data-step="4">仕上げ</li>
+    <li data-step="5">書き出し</li>
+  </ol>
+</header>
+
+<main>
+  <!-- STEP 1: 動画を選ぶ -->
+  <section class="step" id="step1">
+    <h2>動画をえらぶ</h2>
+    <div class="seg" id="modeSeg">
+      <button data-v="full" class="on">フル動画<span>あとで切り抜く</span></button>
+      <button data-v="clip">切り抜き済み<span>そのまま使う</span></button>
+    </div>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="video/*" hidden>
+      <div class="drop-in">
+        <div class="drop-big">ここに動画をドロップ</div>
+        <div class="drop-sub">またはクリックしてえらぶ（mp4 / mov / webm）</div>
+      </div>
+    </label>
+    <p class="note" id="fileInfo"></p>
+  </section>
+
+  <!-- STEP 2: 切り抜き -->
+  <section class="step" id="step2" hidden>
+    <h2>切り抜く範囲をえらぶ</h2>
+    <canvas id="trimView" class="view"></canvas>
+    <div class="trim">
+      <div class="track" id="track">
+        <div class="thumbs" id="thumbs"></div>
+        <div class="shade l" id="shadeL"></div>
+        <div class="shade r" id="shadeR"></div>
+        <div class="sel" id="sel"></div>
+        <div class="handle" id="hL" data-h="s"><i></i></div>
+        <div class="handle" id="hR" data-h="e"><i></i></div>
+        <div class="head" id="head"></div>
+      </div>
+      <div class="trim-row">
+        <button class="btn sm" id="tPlay">▶ 範囲を再生</button>
+        <button class="btn sm ghost" id="tSetS">今の位置を開始に</button>
+        <button class="btn sm ghost" id="tSetE">今の位置を終了に</button>
+        <span class="tinfo" id="tInfo"></span>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn ghost" data-go="1">← もどる</button>
+      <button class="btn ghost" id="trimNone">切り抜かずそのまま使う</button>
+      <button class="btn primary" id="trimDone">完了</button>
+    </div>
+  </section>
+
+  <!-- STEP 3〜5 はプレビューつき -->
+  <div class="split" id="editArea" hidden>
+    <div class="col-form">
+      <!-- STEP 3: 曲の情報 -->
+      <section class="step" id="step3" hidden>
+        <h2>曲の情報</h2>
+        <label class="f">曲名
+          <input type="text" id="song" placeholder="例：ロキ" maxlength="60">
+        </label>
+        <div class="f">難易度
+          <div class="chips diff" id="diffChips"></div>
+        </div>
+        <label class="f">難易度の値（レベル）
+          <div class="lv"><input type="range" id="levelR" min="1" max="40"><input type="number" id="level" min="1" max="40"></div>
+        </label>
+        <div class="f">結果
+          <div class="chips res" id="resChips"></div>
+        </div>
+        <div class="f">縛り（あれば）
+          <div class="chips multi" id="shibChips"></div>
+          <div class="addrow"><input type="text" id="shibAdd" placeholder="ほかの縛りを追加" maxlength="20"><button class="btn sm" id="shibAddBtn">追加</button></div>
+        </div>
+        <div class="f">最後に出すもの
+          <label class="sw"><input type="checkbox" id="subOn"><span></span>チャンネル登録のお願い</label>
+          <input type="text" id="subText" maxlength="40">
+          <label class="sw"><input type="checkbox" id="likeOn"><span></span>高評価のお願い</label>
+          <input type="text" id="likeText" maxlength="40">
+          <label class="f inner">チャンネル名（任意）<input type="text" id="channel" maxlength="40" placeholder="例：かるわかGAMES"></label>
+        </div>
+        <div class="actions">
+          <button class="btn ghost" id="back3">← もどる</button>
+          <button class="btn primary" data-go="4">つぎへ</button>
+        </div>
+      </section>
+
+      <!-- STEP 4: 仕上げ -->
+      <section class="step" id="step4" hidden>
+        <h2>仕上げ・追加したいこと</h2>
+        <label class="f">追加したいこと（自由に書けます）
+          <textarea id="extra" rows="3" maxlength="200" placeholder="例：初見でAPできた！ / 自己ベスト更新 / 次は○○やります"></textarea>
+        </label>
+        <div class="f">↑ をどこに出す？
+          <div class="chips" id="extraPosChips"></div>
+        </div>
+        <div class="f">演出
+          <label class="sw"><input type="checkbox" id="introOn"><span></span>最初にタイトル画面</label>
+          <div class="sub-opt"><label class="sw small"><input type="checkbox" id="introShowResult"><span></span>タイトルで結果も見せる（ネタバレ）</label></div>
+          <label class="sw"><input type="checkbox" id="hudOn"><span></span>プレイ中に曲名・難易度を表示</label>
+          <label class="sw"><input type="checkbox" id="resultOn"><span></span>プレイ後に結果演出</label>
+        </div>
+        <div class="f">長さ（秒）
+          <div class="nums">
+            <label>タイトル<input type="number" id="introSec" min="1" max="10" step="0.5"></label>
+            <label>結果<input type="number" id="resultSec" min="1" max="10" step="0.5"></label>
+            <label>最後<input type="number" id="endSec" min="1" max="10" step="0.5"></label>
+          </div>
+        </div>
+        <div class="f">テーマ色
+          <div class="chips" id="themeChips"></div>
+        </div>
+        <div class="actions">
+          <button class="btn ghost" data-go="3">← もどる</button>
+          <button class="btn primary" data-go="5">つぎへ</button>
+        </div>
+      </section>
+
+      <!-- STEP 5: 書き出し -->
+      <section class="step" id="step5" hidden>
+        <h2>書き出し</h2>
+        <div class="f">画質
+          <div class="chips" id="qualChips"></div>
+        </div>
+        <div class="f">なめらかさ
+          <div class="chips" id="fpsChips"></div>
+        </div>
+        <p class="note" id="sumInfo"></p>
+        <p class="note warn" id="fmtInfo"></p>
+        <p class="note">書き出しは動画の長さぶん時間がかかります（3分の動画なら約3分）。終わるまでこのタブを前に出したままにしてください。</p>
+        <div class="prog" id="prog" hidden><div class="bar" id="progBar"></div><span id="progTxt"></span></div>
+        <div class="actions">
+          <button class="btn ghost" data-go="4">← もどる</button>
+          <button class="btn ghost" id="cancelExp" hidden>中止</button>
+          <button class="btn primary big" id="exportBtn">mp4 を書き出す</button>
+        </div>
+        <a class="btn dl" id="dlLink" hidden>ダウンロード</a>
+      </section>
+    </div>
+
+    <div class="col-prev">
+      <div class="prev-box">
+        <canvas id="out" class="view"></canvas>
+        <div class="prev-ctl">
+          <div class="tabs" id="phaseTabs">
+            <button data-p="intro">タイトル</button>
+            <button data-p="play" class="on">プレイ中</button>
+            <button data-p="result">結果</button>
+            <button data-p="end">最後</button>
+          </div>
+          <button class="btn sm" id="prevPlay">▶ 通しで再生</button>
+        </div>
+        <p class="note small" id="prevNote">設定を変えるとすぐプレビューに反映されます</p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- 映像の元。画面には出さず、canvas に描き写して使う -->
+<video id="vid" playsinline preload="auto"></video>
+<video id="thumbVid" muted playsinline preload="auto"></video>
+
+<script src="render.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
