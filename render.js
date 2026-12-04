@@ -22,8 +22,16 @@ const FONTS = [
 //  level   : レベルの形。int = 整数 / dec = 小数（osu! の★）/ plus = 整数＋「+」/ text = 自由入力
 //  results : 結果。tier 0 = クリア系、1 = フルコンボ系、2 = 全部パーフェクト系（光り方が変わる）
 //  tagHead : 縛りタグの先頭に出す見出し、tags = よく使う縛り
+const D = (id, c, c2) => (c2 ? { id, c, c2 } : { id, c });
+// 結果3つ（クリア系・フルコンボ系・パーフェクト系）をまとめて作る
+const RES = (...a) => a.map(([id, big], i) => ({ id, label: big.replace(/[!！]+$/, ''), big, tier: i }));
+// group: mobile = スマホ / arcade = ゲーセン / pc = PC・家庭用・VR / free = 自由入力
+const GAME_GROUPS = [
+  { id: 'mobile', name: 'スマホ' }, { id: 'arcade', name: 'ゲーセン' }, { id: 'pc', name: 'PC・家庭用・VR' },
+  { id: 'mine', name: '自分で登録したゲーム' }, { id: 'free', name: 'その他' },
+];
 const GAMES = [
-  { id: 'prsk', name: 'プロセカ', song: '例：ロキ', defDiff: 'MASTER', defResult: 'AP', tagHead: '縛り',
+  { id: 'prsk', group: 'mobile', name: 'プロセカ', song: '例：ロキ', defDiff: 'MASTER', defResult: 'AP', tagHead: '縛り',
     diffs: [
       { id: 'EASY', c: '#47d16c' }, { id: 'NORMAL', c: '#3fa7ff' }, { id: 'HARD', c: '#ffbe2e' },
       { id: 'EXPERT', c: '#ff4f6d' }, { id: 'MASTER', c: '#b65cff' }, { id: 'APPEND', c: '#ff8ad8', c2: '#b88cff' },
@@ -36,7 +44,7 @@ const GAMES = [
     ],
     tags: ['片手', '親指', '初見', '低速', '高速', 'ミラー', '逆手', '目隠し'],
     detail: '例：GREAT 2 / GOOD 0' },
-  { id: 'gd', name: 'Geometry Dash', song: '例：Bloodbath', defDiff: 'Extreme Demon', defResult: 'COMPLETE', tagHead: '縛り',
+  { id: 'gd', group: 'pc', name: 'Geometry Dash', song: '例：Bloodbath', defDiff: 'Extreme Demon', defResult: 'COMPLETE', tagHead: '縛り',
     diffs: [
       { id: 'Auto', c: '#b9c2d6' }, { id: 'Easy', c: '#38b6ff' }, { id: 'Normal', c: '#3ccf5a' },
       { id: 'Hard', c: '#ffc21f' }, { id: 'Harder', c: '#ff7a2e' }, { id: 'Insane', c: '#ff4fa3' },
@@ -51,7 +59,7 @@ const GAMES = [
     ],
     tags: ['初見', 'ノーミス', 'Startpos なし', '練習なし', '60Hz', 'LDM', '片手'],
     detail: '例：87% / Attempt 1234' },
-  { id: 'osu', name: 'osu!', song: '例：Blue Zenith', defDiff: 'Insane', defResult: 'FC', tagHead: 'MODS',
+  { id: 'osu', group: 'pc', name: 'osu!', song: '例：Blue Zenith', defDiff: 'Insane', defResult: 'FC', tagHead: 'MODS',
     diffs: [
       { id: 'Easy', c: '#4fc0ff' }, { id: 'Normal', c: '#66e04f' }, { id: 'Hard', c: '#f2d74c' },
       { id: 'Insane', c: '#ff6b6b' }, { id: 'Expert', c: '#c644b8' }, { id: 'Expert+', c: '#6563de', c2: '#1b1464' },
@@ -65,7 +73,7 @@ const GAMES = [
     ],
     tags: ['HD', 'HR', 'DT', 'NC', 'FL', 'EZ', 'HT', 'NF', 'SD', 'PF'],
     detail: '例：98.76% / 512pp / 1234x' },
-  { id: 'taiko', name: '太鼓の達人', song: '例：曲名', defDiff: 'おに', defResult: 'FC', tagHead: '縛り',
+  { id: 'taiko', group: 'arcade', name: '太鼓の達人', song: '例：曲名', defDiff: 'おに', defResult: 'FC', tagHead: '縛り',
     diffs: [
       { id: 'かんたん', c: '#ff7a3d' }, { id: 'ふつう', c: '#7bc94a' }, { id: 'むずかしい', c: '#5f8fd9' },
       { id: 'おに', c: '#e0337f' }, { id: 'おに（裏）', c: '#7a3dd9', c2: '#2a1a5e' },
@@ -78,7 +86,7 @@ const GAMES = [
     ],
     tags: ['初見', 'ばいそく', 'さんばい', 'ドロン', 'あべこべ', 'でたらめ', '片手'],
     detail: '例：可 3 / 不可 0' },
-  { id: 'maimai', name: 'maimai', song: '例：曲名', defDiff: 'MASTER', defResult: 'AP', tagHead: '縛り',
+  { id: 'maimai', group: 'arcade', name: 'maimai', song: '例：曲名', defDiff: 'MASTER', defResult: 'AP', tagHead: '縛り',
     diffs: [
       { id: 'BASIC', c: '#45c124' }, { id: 'ADVANCED', c: '#ffb400' }, { id: 'EXPERT', c: '#ff6b81' },
       { id: 'MASTER', c: '#9f51dc' }, { id: 'Re:MASTER', c: '#e7c8ff', c2: '#b17cff' },
@@ -93,7 +101,7 @@ const GAMES = [
     ],
     tags: ['初見', '片手', 'ミラー', '高速', '目隠し'],
     detail: '例：100.5000% SSS+' },
-  { id: 'chuni', name: 'CHUNITHM', song: '例：曲名', defDiff: 'MASTER', defResult: 'AJ', tagHead: '縛り',
+  { id: 'chuni', group: 'arcade', name: 'CHUNITHM', song: '例：曲名', defDiff: 'MASTER', defResult: 'AJ', tagHead: '縛り',
     diffs: [
       { id: 'BASIC', c: '#3cc07a' }, { id: 'ADVANCED', c: '#ff9c2a' }, { id: 'EXPERT', c: '#ff4a6e' },
       { id: 'MASTER', c: '#a24bff' }, { id: 'ULTIMA', c: '#3a3a3a', c2: '#d9254a' },
@@ -106,7 +114,7 @@ const GAMES = [
     ],
     tags: ['初見', '片手', 'ミラー', '高速'],
     detail: '例：1,009,900 / JUSTICE 12' },
-  { id: 'arcaea', name: 'Arcaea', song: '例：曲名', defDiff: 'FUTURE', defResult: 'FR', tagHead: '縛り',
+  { id: 'arcaea', group: 'mobile', name: 'Arcaea', song: '例：曲名', defDiff: 'FUTURE', defResult: 'FR', tagHead: '縛り',
     diffs: [
       { id: 'PAST', c: '#3a9ddc' }, { id: 'PRESENT', c: '#78b945' }, { id: 'FUTURE', c: '#8b4fa8' },
       { id: 'ETERNAL', c: '#6f6ab8' }, { id: 'BEYOND', c: '#c2203a', c2: '#5c0f1c' },
@@ -119,8 +127,140 @@ const GAMES = [
     ],
     tags: ['初見', '片手', '親指', '目隠し'],
     detail: '例：10,001,234' },
+  // ---- ここから v0.6 で追加 ----
+  { id: 'musedash', name: 'Muse Dash', group: 'mobile', defDiff: 'MASTER', defResult: 'AP', tagHead: '縛り',
+    diffs: [D('EASY', '#3cc0ff'), D('HARD', '#ffb300'), D('MASTER', '#d63cff'), D('HIDDEN', '#4a4a6a', '#ff3c8a')],
+    level: { kind: 'int', min: 1, max: 12, def: 10, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['AP', 'ALL PERFECT!']),
+    tags: ['初見', '片手', '親指', 'エルフィン無し'], detail: '例：100.00% / スコア 1,234,567' },
+  { id: 'phigros', name: 'Phigros', group: 'mobile', defDiff: 'IN', defResult: 'AP', tagHead: '縛り',
+    diffs: [D('EZ', '#4fc07a'), D('HD', '#3f8fff'), D('IN', '#e0334b'), D('AT', '#7a7a8a', '#2c2c38'), D('SP', '#ffffff', '#c8c8d8')],
+    level: { kind: 'int', min: 1, max: 17, def: 15, name: 'レベル', pre: 'Lv.' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['AP', 'ALL PERFECT!']),
+    tags: ['初見', '片手', '親指', 'ミラー'], detail: '例：1,000,000 / 100.00%' },
+  { id: 'cytus2', name: 'Cytus II', group: 'mobile', defDiff: 'CHAOS', defResult: 'MM', tagHead: '縛り',
+    diffs: [D('EASY', '#3fb6ff'), D('HARD', '#ff9c2e'), D('CHAOS', '#e0336b'), D('GLITCH', '#3fe0a0', '#1a6a50'), D('CRASH', '#ffd23f', '#6a4a00'), D('DREAM', '#ff8ad8', '#6a3a9a'), D('DROP', '#9ad0ff', '#2a4a7a')],
+    level: { kind: 'int', min: 1, max: 16, def: 14, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['MM', 'MILLION MASTER!']),
+    tags: ['初見', '片手', '親指'], detail: '例：1,000,000 / TP 100.00' },
+  { id: 'deemo', name: 'DEEMO', group: 'mobile', defDiff: 'HARD', defResult: 'AC', tagHead: '縛り',
+    diffs: [D('EASY', '#6ab8ff'), D('NORMAL', '#ffb84a'), D('HARD', '#ff5a6e'), D('EXTRA', '#9a7aff')],
+    level: { kind: 'int', min: 1, max: 13, def: 10, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['AC', 'ALL CHARMING!']),
+    tags: ['初見', '片手', '親指'], detail: '例：100.00%' },
+  { id: 'lanota', name: 'Lanota', group: 'mobile', defDiff: 'Master', defResult: 'AP', tagHead: '縛り',
+    diffs: [D('Whisper', '#5ac8ff'), D('Acoustic', '#7ad05a'), D('Ultra', '#ff6a4a'), D('Master', '#b05aff')],
+    level: { kind: 'int', min: 1, max: 16, def: 13, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['AP', 'ALL PERFECT!']),
+    tags: ['初見', '片手', '親指'], detail: '例：1,000,000' },
+  { id: 'rotaeno', name: 'Rotaeno', group: 'mobile', defDiff: 'IV', defResult: 'AP', tagHead: '縛り',
+    diffs: [D('I', '#5ad0a0'), D('II', '#5aa8ff'), D('III', '#ff7a5a'), D('IV', '#c05aff'), D('IV-α', '#3a3a5a', '#ff5ab0')],
+    level: { kind: 'plus', min: 1, max: 16, def: 13, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['AP', 'ALL PERFECT!']),
+    tags: ['初見', '座って', '立って', 'ミラー'], detail: '例：1,000,000' },
+  { id: 'bandori', name: 'ガルパ（バンドリ）', group: 'mobile', defDiff: 'EXPERT', defResult: 'AP', tagHead: '縛り',
+    diffs: [D('EASY', '#4f8fff'), D('NORMAL', '#4fc06a'), D('HARD', '#ffb02e'), D('EXPERT', '#ff4a5a'), D('SPECIAL', '#ff5ad0')],
+    level: { kind: 'int', min: 5, max: 35, def: 28, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['AP', 'ALL PERFECT!']),
+    tags: ['片手', '親指', '初見', 'ミラー', '高速'], detail: '例：GREAT 3 / GOOD 0' },
+  { id: 'deresute', name: 'デレステ', group: 'mobile', defDiff: 'MASTER+', defResult: 'FC', tagHead: '縛り',
+    diffs: [D('DEBUT', '#6ab8ff'), D('REGULAR', '#6ad06a'), D('PRO', '#ffb02e'), D('MASTER', '#ff5a9a'), D('MASTER+', '#ff5ad0', '#b05aff'), D('WITCH', '#3a2a5a', '#b05aff'), D('PIANO', '#ffffff', '#c8c8e8'), D('FORTE', '#2a2a3a', '#ff5a5a')],
+    level: { kind: 'int', min: 1, max: 33, def: 30, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['AP', 'ALL PERFECT!']),
+    tags: ['片手', '親指', '初見', 'ミラー'], detail: '例：GREAT 1 / NICE 0' },
+  { id: 'mirishita', name: 'ミリシタ', group: 'mobile', defDiff: 'MM', defResult: 'AP', tagHead: '縛り',
+    diffs: [D('2M', '#6ab8ff'), D('2M+', '#5a9aff'), D('4M', '#6ad06a'), D('6M', '#ffb02e'), D('MM', '#ff5a9a'), D('OM', '#b05aff', '#ff5ad0')],
+    level: { kind: 'int', min: 1, max: 20, def: 18, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['AP', 'ALL PERFECT!']),
+    tags: ['片手', '親指', '初見', 'ミラー'], detail: '例：GREAT 0 / GOOD 0' },
+  { id: 'd4dj', name: 'D4DJ', group: 'mobile', defDiff: 'EXPERT', defResult: 'AP', tagHead: '縛り',
+    diffs: [D('EASY', '#4fc0ff'), D('NORMAL', '#6ad06a'), D('HARD', '#ffb02e'), D('EXPERT', '#ff4a6a')],
+    level: { kind: 'plus', min: 1, max: 16, def: 13, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['AP', 'ALL PERFECT!']),
+    tags: ['片手', '親指', '初見'], detail: '例：1,000,000' },
+  { id: 'iidx', name: 'beatmania IIDX', group: 'arcade', defDiff: 'ANOTHER', defResult: 'HARD', tagHead: 'OPTION',
+    diffs: [D('BEGINNER', '#5ad05a'), D('NORMAL', '#4f9fff'), D('HYPER', '#ffc02e'), D('ANOTHER', '#ff3a4a'), D('LEGGENDARIA', '#b05aff', '#5a2a9a')],
+    level: { kind: 'int', min: 1, max: 12, def: 12, name: '☆（レベル）', pre: '☆' },
+    results: [
+      { id: 'EASY', label: 'EASY CLEAR', big: 'EASY CLEAR!', tier: 0 }, { id: 'CLEAR', label: 'CLEAR', big: 'CLEAR!', tier: 0 },
+      { id: 'HARD', label: 'HARD CLEAR', big: 'HARD CLEAR!', tier: 1 }, { id: 'EXH', label: 'EX HARD CLEAR', big: 'EX HARD CLEAR!', tier: 1 },
+      { id: 'FC', label: 'FULL COMBO', big: 'FULL COMBO!', tier: 2 },
+    ],
+    tags: ['RANDOM', 'S-RANDOM', 'R-RANDOM', 'MIRROR', 'FLIP', '皿ハンドル'], detail: '例：AAA / EX SCORE 3456' },
+  { id: 'sdvx', name: 'SOUND VOLTEX', group: 'arcade', defDiff: 'EXHAUST', defResult: 'UC', tagHead: '縛り',
+    diffs: [D('NOVICE', '#8a5ad6'), D('ADVANCED', '#f0c000'), D('EXHAUST', '#e84a4a'), D('MAXIMUM', '#c8c8d0'), D('INFINITE', '#ff4ab0'), D('GRAVITY', '#ff8c1a'), D('HEAVENLY', '#3fb8ff'), D('VIVID', '#ff6ad5'), D('EXCEED', '#4a6aff')],
+    level: { kind: 'int', min: 1, max: 20, def: 18, name: 'レベル' },
+    results: [
+      { id: 'COMP', label: 'COMPLETE', big: 'COMPLETE!', tier: 0 }, { id: 'EXC', label: 'EXCESSIVE COMPLETE', big: 'EXCESSIVE COMPLETE!', tier: 0 },
+      { id: 'UC', label: 'ULTIMATE CHAIN', big: 'ULTIMATE CHAIN!', tier: 1 }, { id: 'PUC', label: 'PERFECT', big: 'PERFECT!', tier: 2 },
+    ],
+    tags: ['初見', '片手', 'ミラー', 'HARD'], detail: '例：9,950,000 / S' },
+  { id: 'ddr', name: 'DanceDanceRevolution', group: 'arcade', defDiff: 'EXPERT', defResult: 'FC', tagHead: '縛り',
+    diffs: [D('BEGINNER', '#6ad0ff'), D('BASIC', '#ffc02e'), D('DIFFICULT', '#ff4a5a'), D('EXPERT', '#5ad05a'), D('CHALLENGE', '#c05aff')],
+    level: { kind: 'int', min: 1, max: 19, def: 15, name: 'レベル' },
+    results: [
+      { id: 'CLEAR', label: 'CLEAR', big: 'CLEAR!', tier: 0 }, { id: 'FC', label: 'FULL COMBO', big: 'FULL COMBO!', tier: 1 },
+      { id: 'PFC', label: 'PERFECT FC', big: 'PERFECT FULL COMBO!', tier: 1 }, { id: 'MFC', label: 'MARVELOUS FC', big: 'MARVELOUS FULL COMBO!', tier: 2 },
+    ],
+    tags: ['初見', 'バーなし', 'MIRROR', 'SHUFFLE'], detail: '例：990,000 / AAA' },
+  { id: 'popn', name: "pop'n music", group: 'arcade', defDiff: 'EX', defResult: 'FC', tagHead: '縛り',
+    diffs: [D('EASY', '#5ad05a'), D('NORMAL', '#4f9fff'), D('HYPER', '#ffb02e'), D('EX', '#ff4a6a')],
+    level: { kind: 'int', min: 1, max: 50, def: 45, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['PERFECT', 'PERFECT!']),
+    tags: ['初見', 'RANDOM', 'MIRROR', 'HI-SPEED'], detail: '例：99,000点' },
+  { id: 'jubeat', name: 'jubeat', group: 'arcade', defDiff: 'EXTREME', defResult: 'FC', tagHead: '縛り',
+    diffs: [D('BASIC', '#5ad05a'), D('ADVANCED', '#ffb02e'), D('EXTREME', '#ff4a5a')],
+    level: { kind: 'dec', min: 1, max: 10.9, step: 0.1, def: 10, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEARED!'], ['FC', 'FULL COMBO!'], ['EXC', 'EXCELLENT!']),
+    tags: ['初見', '片手', 'MIRROR'], detail: '例：1,000,000 / EXC' },
+  { id: 'ongeki', name: 'オンゲキ', group: 'arcade', defDiff: 'MASTER', defResult: 'AB', tagHead: '縛り',
+    diffs: [D('BASIC', '#5ad05a'), D('ADVANCED', '#ffb02e'), D('EXPERT', '#ff4a6a'), D('MASTER', '#b05aff'), D('LUNATIC', '#2a2a3a', '#e8e8ff')],
+    level: { kind: 'plus', min: 1, max: 15, def: 14, name: 'レベル' },
+    results: [
+      { id: 'CLEAR', label: 'CLEAR', big: 'CLEAR!', tier: 0 }, { id: 'FC', label: 'FULL COMBO', big: 'FULL COMBO!', tier: 1 },
+      { id: 'FB', label: 'FULL BELL', big: 'FULL BELL!', tier: 1 }, { id: 'AB', label: 'ALL BREAK', big: 'ALL BREAK!', tier: 2 },
+    ],
+    tags: ['初見', 'ミラー', '高速'], detail: '例：1,007,500 / SSS+' },
+  { id: 'gitadora', name: 'GITADORA', group: 'arcade', defDiff: 'EXTREME', defResult: 'FC', tagHead: '縛り',
+    diffs: [D('BASIC', '#4f9fff'), D('ADVANCED', '#ffc02e'), D('EXTREME', '#ff4a5a'), D('MASTER', '#b05aff')],
+    level: { kind: 'dec', min: 1, max: 9.99, step: 0.01, def: 8.5, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['EXC', 'EXCELLENT!']),
+    tags: ['初見', 'ギター', 'ドラム', 'RANDOM'], detail: '例：SS / 98.50%' },
+  { id: 'groove', name: 'グルーヴコースター', group: 'arcade', defDiff: 'HARD', defResult: 'FC', tagHead: '縛り',
+    diffs: [D('SIMPLE', '#4fc0ff'), D('NORMAL', '#6ad06a'), D('HARD', '#ff4a6a'), D('EXTRA', '#b05aff')],
+    level: { kind: 'int', min: 1, max: 15, def: 12, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL CHAIN!'], ['PERFECT', 'PERFECT!']),
+    tags: ['初見', '片手', 'リバース'], detail: '例：1,000,000' },
+  { id: 'wacca', name: 'WACCA', group: 'arcade', defDiff: 'EXPERT', defResult: 'AM', tagHead: '縛り',
+    diffs: [D('NORMAL', '#4fc0ff'), D('HARD', '#ffc02e'), D('EXPERT', '#ff3aa0'), D('INFERNO', '#2a1a2a', '#ff2a2a')],
+    level: { kind: 'plus', min: 1, max: 15, def: 13, name: 'レベル' },
+    results: [
+      { id: 'CLEAR', label: 'CLEAR', big: 'CLEAR!', tier: 0 }, { id: 'ML', label: 'MISSLESS', big: 'MISSLESS!', tier: 1 },
+      { id: 'FC', label: 'FULL COMBO', big: 'FULL COMBO!', tier: 1 }, { id: 'AM', label: 'ALL MARVELOUS', big: 'ALL MARVELOUS!', tier: 2 },
+    ],
+    tags: ['初見', 'ミラー', '高速'], detail: '例：1,000,000 / MASTER' },
+  { id: 'beatsaber', name: 'Beat Saber', group: 'pc', defDiff: 'Expert+', defResult: 'FC', tagHead: 'MODIFIERS',
+    diffs: [D('Easy', '#3fd07a'), D('Normal', '#3fa7ff'), D('Hard', '#ff9a2e'), D('Expert', '#ff3a5a'), D('Expert+', '#a05aff')],
+    level: { kind: 'dec', min: 0, max: 16, step: 0.01, def: 8, name: '★（ランク譜面）', suf: '★', show: false },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['SS', 'SS RANK!']),
+    tags: ['No Fail', 'Faster Song', 'Super Fast', 'Ghost Notes', 'Disappearing Arrows', 'Pro Mode'], detail: '例：95.12% / 420pp' },
+  { id: 'fnf', name: "Friday Night Funkin'", group: 'pc', defDiff: 'Hard', defResult: 'FC', tagHead: '縛り',
+    diffs: [D('Easy', '#5ad05a'), D('Normal', '#ffc02e'), D('Hard', '#ff4a5a'), D('Erect', '#b05aff'), D('Nightmare', '#2a1a3a', '#ff2a6a')],
+    level: { kind: 'int', min: 1, max: 30, def: 10, name: 'レベル', show: false },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['SFC', 'SICK FULL COMBO!']),
+    tags: ['初見', 'ゴーストタップなし', 'ダウンスクロール', 'ボットプレイなし'], detail: '例：Accuracy 99.5% / Misses 0' },
+  { id: 'adofai', name: 'A Dance of Fire and Ice', group: 'pc', defDiff: 'Strict', defResult: 'PP', tagHead: '縛り',
+    diffs: [D('Lenient', '#5ad05a'), D('Normal', '#4f9fff'), D('Strict', '#ff4a5a')],
+    level: { kind: 'dec', min: 1, max: 21.5, step: 0.1, def: 20, name: 'レベル', show: false },
+    results: RES(['CLEAR', 'CLEAR!'], ['NM', 'NO MISS!'], ['PP', 'PURE PERFECT!']),
+    tags: ['初見', '片手', 'NO FAIL なし', 'チェックポイントなし'], detail: '例：X-Accuracy 99.80%' },
+  { id: 'rhythmdoctor', name: 'Rhythm Doctor', group: 'pc', defDiff: 'Hard', defResult: 'A', tagHead: '縛り',
+    diffs: [D('Easy', '#5ad05a'), D('Medium', '#ffc02e'), D('Hard', '#ff4a5a'), D('Very Hard', '#b05aff')],
+    level: { kind: 'int', min: 1, max: 10, def: 8, name: 'レベル', show: false },
+    results: RES(['CLEAR', 'CLEAR!'], ['A', 'RANK A+!'], ['PERFECT', 'PERFECT!']),
+    tags: ['初見', '片手', '目を閉じて'], detail: '例：Mistakes 0' },
   // その他：難易度も結果も自分で入力する
-  { id: 'custom', name: 'その他（自由入力）', song: '例：曲名', custom: true, tagHead: '縛り',
+  { id: 'custom', group: 'free', name: 'その他（自由入力）', song: '例：曲名', custom: true, tagHead: '縛り',
     diffs: [], level: { kind: 'text', def: '', name: 'レベル（自由に）' },
     results: [
       { id: 't0', label: 'クリア系', tier: 0 }, { id: 't1', label: 'フルコンボ系', tier: 1 }, { id: 't2', label: 'パーフェクト系', tier: 2 },
@@ -209,7 +349,10 @@ const TEXT_STYLES = [
 const POSITIONS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
 
 const findBy = (list, id, fb = 0) => list.find(x => x.id === id) || list[fb];
-const gameOf = id => findBy(GAMES, id);
+// 自分で登録したゲーム（app.js が中身を入れる）
+let MY_GAMES = [];
+const allGames = () => [...GAMES, ...MY_GAMES];
+const gameOf = id => findBy(allGames(), id);
 // いまの難易度（その他のときは入力した名前と色）
 function diffOf(S) {
   const g = gameOf(S.game);
@@ -230,8 +373,11 @@ function levelText(S) {
   const L = gameOf(S.game).level;
   if (S.levelOn === false) return '';
   if (L.kind === 'text') return String(S.levelTxt || '').trim();
-  if (L.kind === 'plus') return S.level + (S.plus ? '+' : '');
-  return L.fmt ? L.fmt(S.level) : String(S.level);
+  if (L.fmt) return L.fmt(S.level);
+  let v = String(S.level);
+  if (L.kind === 'dec') v = (+S.level).toFixed(Math.max(0, (String(L.step || 1).split('.')[1] || '').length));
+  if (L.kind === 'plus' && S.plus) v += '+';
+  return (L.pre || '') + v + (L.suf || '');
 }
 const tagHead = S => gameOf(S.game).tagHead || '縛り';
 // 明るい色か（文字を黒にするため）

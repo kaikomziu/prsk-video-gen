@@ -39,7 +39,7 @@ const LAYER_PHASES = [
 ];
 
 const uid = () => Math.random().toString(36).slice(2, 9);
-const clone = o => JSON.parse(JSON.stringify(o));
+const clone = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o));
 function newTextLayer(over = {}) {
   return { id: uid(), type: 'text', text: '', phase: 'result', pos: 'bc', dx: 0, dy: 0, size: 44,
     color: '#ffffff', style: 'outline', from: 0.8, to: 0, anim: '', hidden: false, ...over };
@@ -50,7 +50,7 @@ const S = {
   mode: 'full', url: null, fileName: '', duration: 0, start: 0, end: 0,
   song: '', game: 'prsk', diff: 'MASTER', level: 30, result: 'AP', shibari: [], customShibari: [],
   plus: false, levelOn: true, levelTxt: '', detail: '',
-  cDiff: '', cDiffColor: '#b65cff', cRes: '', cResTier: 1, perGame: {},
+  cDiff: '', cDiffColor: '#b65cff', cRes: '', cResTier: 1, perGame: {}, myGames: [], recentGames: [],
   subOn: true, subText: 'チャンネル登録お願いします！',
   likeOn: true, likeText: '高評価もよろしくね！', channel: '',
   introOn: true, introShowResult: false, hudOn: true, resultOn: true, sparkle: true,
@@ -78,7 +78,7 @@ const STYLE_KEYS = ['subOn', 'subText', 'likeOn', 'likeText', 'channel', 'introO
 // ゲームごとに別々に覚えておく項目（ゲームを切り替えても前の入力が戻る）
 const GAME_KEYS = ['diff', 'level', 'plus', 'levelOn', 'levelTxt', 'result', 'shibari', 'customShibari', 'detail',
   'cDiff', 'cDiffColor', 'cRes', 'cResTier'];
-const KEEP = [...STYLE_KEYS, 'quality', 'fps', 'exportMode', 'customShibari', 'diff', 'game', 'perGame'];
+const KEEP = [...STYLE_KEYS, 'quality', 'fps', 'exportMode', 'customShibari', 'diff', 'game', 'perGame', 'myGames', 'recentGames'];
 const EXPORT_MODES = [
   { id: 'fast', name: '高速（おすすめ）' },
   { id: 'realtime', name: 'リアルタイム録画（予備）' },
@@ -91,7 +91,11 @@ try {
   S.sz = { ...DEFAULTS.sz, ...(S.sz || {}) };
   S.bgmScenes = { ...DEFAULTS.bgmScenes, ...(S.bgmScenes || {}) };
   if (!Array.isArray(S.layers)) S.layers = clone(DEFAULTS.layers);
+  if (!Array.isArray(S.myGames)) S.myGames = [];
+  if (!Array.isArray(S.recentGames)) S.recentGames = [];
 } catch (e) { /* 読めなくても初期値で動く */ }
+MY_GAMES = S.myGames;
+S.game = gameOf(S.game).id; // 消したゲームが選ばれていたら最初のゲームに戻す
 let saveTimer = 0;
 function savePrefs() {
   clearTimeout(saveTimer);
@@ -111,7 +115,7 @@ function switchGame(id) {
   stashGame();
   const g = gameOf(id), saved = (S.perGame || {})[id];
   S.game = g.id;
-  const def = { diff: g.defDiff, level: g.level.def, plus: false, levelOn: true, levelTxt: '', result: g.defResult,
+  const def = { diff: g.defDiff, level: g.level.def, plus: false, levelOn: g.level.show !== false, levelTxt: '', result: g.defResult,
     shibari: [], customShibari: [], detail: '', cDiff: '', cDiffColor: '#b65cff', cRes: '', cResTier: 1 };
   for (const k of GAME_KEYS) S[k] = saved && k in saved ? saved[k] : clone(def[k]);
 }
@@ -339,11 +343,155 @@ function addShibari() {
 $('#shibAddBtn').onclick = addShibari;
 $('#shibAdd').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addShibari(); } };
 
+// ---- ゲームの選択 ----
+function pickGame(id) {
+  switchGame(id);
+  S.recentGames = [id, ...S.recentGames.filter(x => x !== id)].slice(0, 6);
+  initGameForm(); renderGamePicker(); changed();
+}
+function renderGamePicker() {
+  const sel = $('#gameSel'); sel.innerHTML = '';
+  for (const gr of GAME_GROUPS) {
+    const list = allGames().filter(g => (g.group || 'free') === gr.id);
+    if (!list.length) continue;
+    const og = h('optgroup', { label: gr.name });
+    for (const g of list) og.appendChild(h('option', { value: g.id, textContent: g.name }));
+    sel.appendChild(og);
+  }
+  sel.value = S.game;
+  sel.onchange = () => pickGame(sel.value);
+  // 最近使ったゲーム（すぐ切り替えられるように）
+  const rec = S.recentGames.filter(id => allGames().some(g => g.id === id));
+  const box = $('#gameRecent'); box.innerHTML = '';
+  box.hidden = rec.length < 2;
+  for (const id of rec) {
+    const b = h('button', { type: 'button', textContent: gameOf(id).name, className: id === S.game ? 'on' : '' });
+    b.onclick = () => pickGame(id);
+    box.appendChild(b);
+  }
+  const g = gameOf(S.game), mine = g.group === 'mine';
+  $('#gameEdit').hidden = !!g.custom;
+  $('#gameEdit').textContent = mine ? '✎ このゲームを編集' : '✎ これを元に自分用のゲームを作る';
+  $('#gameDel').hidden = !mine;
+}
+
+// ---- 自分でゲームを登録する ----
+const GED_KINDS = [
+  { id: 'int', name: '整数', kind: 'int', step: 1 },
+  { id: 'dec1', name: '小数（0.1きざみ）', kind: 'dec', step: 0.1 },
+  { id: 'dec2', name: '小数（0.01きざみ）', kind: 'dec', step: 0.01 },
+  { id: 'plus', name: '整数＋「+」', kind: 'plus', step: 1 },
+  { id: 'text', name: '自由に入力', kind: 'text', step: 1 },
+];
+const TIER_NAMES = ['クリア系', 'フルコンボ系', 'パーフェクト系'];
+const DIFF_PALETTE = ['#47d16c', '#3fa7ff', '#ffbe2e', '#ff4f6d', '#b65cff', '#ff8ad8', '#3a3a5a'];
+let draft = null, draftId = null;
+function openEditor(base, editId) {
+  draftId = editId || null;
+  if (base) {
+    const L = base.level;
+    // 表示の形（★をつける など）を「前・後ろにつける文字」に直す
+    let pre = L.pre || '', suf = L.suf || '';
+    if (L.fmt) { const smp = L.fmt(7), i = smp.indexOf('7'); pre = smp.slice(0, i); suf = smp.slice(i).replace(/^7(\.0+)?/, ''); }
+    const kid = L.kind === 'dec' ? ((L.step || 1) < 0.1 ? 'dec2' : 'dec1') : L.kind;
+    draft = {
+      name: editId ? base.name : base.name + '（自分用）',
+      diffs: base.diffs.map(d => ({ id: d.id, c: d.c, c2: d.c2 })),
+      kind: kid, min: L.min ?? 1, max: L.max ?? 15, pre, suf,
+      results: base.results.map(r => ({ text: r.big || r.label, tier: r.tier })),
+      tagHead: base.tagHead || '縛り', tags: (base.tags || []).join('、'),
+    };
+  } else {
+    draft = {
+      name: '', diffs: [D('EASY', '#47d16c'), D('NORMAL', '#3fa7ff'), D('HARD', '#ffbe2e'), D('EXPERT', '#ff4f6d')],
+      kind: 'int', min: 1, max: 15, pre: '', suf: '',
+      results: [{ text: 'CLEAR!', tier: 0 }, { text: 'FULL COMBO!', tier: 1 }, { text: 'ALL PERFECT!', tier: 2 }],
+      tagHead: '縛り', tags: '初見、片手、親指',
+    };
+  }
+  $('#gedTitle').textContent = editId ? 'ゲームを編集' : 'ゲームを登録';
+  $('#gedErr').hidden = true;
+  renderEditor();
+  $('#gameEditor').hidden = false;
+  $('#gameEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('#gedName').focus();
+}
+function renderEditor() {
+  const bindv = (id, key) => { const el = $('#' + id); el.value = draft[key]; el.oninput = () => { draft[key] = el.type === 'number' ? +el.value : el.value; }; };
+  bindv('gedName', 'name'); bindv('gedMin', 'min'); bindv('gedMax', 'max'); bindv('gedPre', 'pre'); bindv('gedSuf', 'suf');
+  bindv('gedTag', 'tagHead'); bindv('gedTags', 'tags');
+  chips($('#gedKind'), GED_KINDS, () => draft.kind, v => { draft.kind = v; $('#gedNums').hidden = v === 'text'; }, {});
+  $('#gedNums').hidden = draft.kind === 'text';
+  const dbox = $('#gedDiffs'); dbox.innerHTML = '';
+  draft.diffs.forEach((d, i) => {
+    const name = h('input', { type: 'text', value: d.id, maxLength: 20, placeholder: '難易度の名前', oninput: e => { d.id = e.target.value; } });
+    const col = h('input', { type: 'color', value: d.c, title: 'バッジの色', oninput: e => { d.c = e.target.value; delete d.c2; } });
+    const up = h('button', { type: 'button', className: 'mini', textContent: '↑', title: '上へ', disabled: i === 0,
+      onclick: () => { draft.diffs.splice(i - 1, 0, draft.diffs.splice(i, 1)[0]); renderEditor(); } });
+    const del = h('button', { type: 'button', className: 'mini', textContent: '×', title: '消す',
+      onclick: () => { draft.diffs.splice(i, 1); renderEditor(); } });
+    dbox.appendChild(h('div', { className: 'gedrow' }, name, col, up, del));
+  });
+  const rbox = $('#gedRes'); rbox.innerHTML = '';
+  draft.results.forEach((r, i) => {
+    const txt = h('input', { type: 'text', value: r.text, maxLength: 30, placeholder: '結果の文字（例：FULL COMBO!）', oninput: e => { r.text = e.target.value; } });
+    const sel = h('select', { title: '光り方', onchange: e => { r.tier = +e.target.value; } },
+      TIER_NAMES.map((n, k) => h('option', { value: k, textContent: n })));
+    sel.value = r.tier;
+    const del = h('button', { type: 'button', className: 'mini', textContent: '×', title: '消す',
+      onclick: () => { draft.results.splice(i, 1); renderEditor(); } });
+    rbox.appendChild(h('div', { className: 'gedrow' }, txt, sel, del));
+  });
+}
+$('#gedAddDiff').onclick = () => { draft.diffs.push(D('', DIFF_PALETTE[draft.diffs.length % DIFF_PALETTE.length])); renderEditor(); };
+$('#gedAddRes').onclick = () => { draft.results.push({ text: '', tier: Math.min(2, draft.results.length) }); renderEditor(); };
+$('#gedCancel').onclick = () => { $('#gameEditor').hidden = true; draft = null; };
+$('#gedSave').onclick = () => {
+  const err = m => { $('#gedErr').textContent = m; $('#gedErr').hidden = false; };
+  const name = draft.name.trim();
+  const diffs = draft.diffs.map(d => ({ ...d, id: d.id.trim() })).filter(d => d.id);
+  const results = draft.results.map(r => ({ ...r, text: r.text.trim() })).filter(r => r.text);
+  if (!name) return err('ゲーム名を入れてください。');
+  if (!diffs.length) return err('難易度を1つ以上入れてください。');
+  if (new Set(diffs.map(d => d.id)).size !== diffs.length) return err('同じ名前の難易度が2つあります。');
+  if (!results.length) return err('結果を1つ以上入れてください。');
+  const K = findBy(GED_KINDS, draft.kind);
+  let lo = +draft.min, hi = +draft.max;
+  if (isNaN(lo)) lo = 1; if (isNaN(hi)) hi = 15; if (hi < lo) [lo, hi] = [hi, lo];
+  const id = draftId || 'my_' + uid();
+  const g = {
+    id, group: 'mine', name, diffs, defDiff: diffs[diffs.length - 1].id,
+    level: { kind: K.kind, step: K.step, min: lo, max: hi, def: hi, name: 'レベル', pre: draft.pre, suf: draft.suf },
+    results: results.map((r, i) => ({ id: 'r' + i, label: r.text.replace(/[!！]+$/, ''), big: r.text, tier: r.tier })),
+    defResult: 'r' + (results.length - 1),
+    tagHead: draft.tagHead.trim() || '縛り',
+    tags: draft.tags.split(/[、,，]/).map(x => x.trim()).filter(Boolean),
+    detail: '例：スコア 1,000,000',
+  };
+  const i = S.myGames.findIndex(x => x.id === id);
+  if (i >= 0) S.myGames[i] = g; else S.myGames.push(g);
+  MY_GAMES = S.myGames;
+  $('#gameEditor').hidden = true; draft = null;
+  if (S.game === id) { initGameForm(); renderGamePicker(); changed(); }
+  else pickGame(id);
+};
+$('#gameNew').onclick = () => openEditor(null);
+$('#gameEdit').onclick = () => { const g = gameOf(S.game); openEditor(g, g.group === 'mine' ? g.id : null); };
+$('#gameDel').onclick = () => {
+  const g = gameOf(S.game);
+  if (g.group !== 'mine' || !confirm(`「${g.name}」を消しますか？（元に戻せません）`)) return;
+  S.myGames = S.myGames.filter(x => x.id !== g.id); MY_GAMES = S.myGames;
+  S.recentGames = S.recentGames.filter(x => x !== g.id);
+  switchGame('prsk');
+  delete S.perGame[g.id];
+  initGameForm(); renderGamePicker(); changed();
+};
+
 // ゲームによって変わる部分（難易度・レベル・結果・縛り）
 const TIER_COLORS = ['#6ed8ff', '#ffd36e', '#ff7ad9'];
 function initGameForm() {
   const g = gameOf(S.game), L = g.level;
-  $('#song').placeholder = g.song;
+  $('#song').placeholder = g.song || '例：曲名';
   $('#diffChips').hidden = !!g.custom; $('#cDiffRow').hidden = !g.custom;
   if (!g.custom) {
     if (!g.diffs.some(d => d.id === S.diff)) S.diff = g.defDiff;
@@ -385,7 +533,7 @@ function initGameForm() {
 
 // 設定を画面に反映（プリセット読み込み後にも呼ぶ）
 function initForm() {
-  chips($('#gameChips'), GAMES, () => S.game, v => { switchGame(v); initGameForm(); });
+  renderGamePicker();
   initGameForm();
   chips($('#themeChips'), THEMES, () => S.theme, v => { S.theme = v; $('#customColorRow').hidden = v !== 'custom'; },
     { color: t => t.id === 'custom' ? S.customColor : t.a });

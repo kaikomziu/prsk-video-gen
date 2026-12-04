@@ -7,11 +7,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800;900&family=Zen+Maru+Gothic:wght@900&family=Dela+Gothic+One&family=Mochiy+Pop+One&family=RocknRoll+One&family=Kosugi+Maru&family=Noto+Sans+JP:wght@900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=0.5">
+<link rel="stylesheet" href="style.css?v=0.6">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="dot"></span>プロセカ動画メーカー <small>v0.5</small></div>
+  <div class="brand"><span class="dot"></span>プロセカ動画メーカー <small>v0.6</small></div>
   <ol class="steps" id="steps">
     <li data-step="1">動画</li>
     <li data-step="2">切り抜き</li>
@@ -74,7 +74,39 @@
       <section class="step" id="step3" hidden>
         <h2>曲の情報</h2>
         <div class="f">ゲーム
-          <div class="chips" id="gameChips"></div>
+          <div class="gamepick"><select id="gameSel"></select><button type="button" class="btn sm" id="gameNew">＋ ゲームを登録</button></div>
+          <div class="chips recent" id="gameRecent"></div>
+          <div class="gameacts"><button type="button" class="linkbtn" id="gameEdit"></button><button type="button" class="linkbtn danger" id="gameDel" hidden>このゲームを消す</button></div>
+        </div>
+        <!-- 自分でゲームを登録・編集 -->
+        <div class="ged" id="gameEditor" hidden>
+          <h3 id="gedTitle">ゲームを登録</h3>
+          <p class="hint">登録表にないゲームも、ここで難易度や結果の呼び方を決めれば使えます。登録したゲームはこのブラウザに保存されます。</p>
+          <label class="f">ゲーム名<input type="text" id="gedName" maxlength="30" placeholder="例：Music Lidar"></label>
+          <div class="f">難易度（名前と色）
+            <div class="gedrows" id="gedDiffs"></div>
+            <button type="button" class="btn sm ghost" id="gedAddDiff">＋ 難易度を追加</button>
+          </div>
+          <div class="f">レベルの形
+            <div class="chips" id="gedKind"></div>
+            <div class="nums" id="gedNums">
+              <label>いちばん下<input type="number" id="gedMin"></label>
+              <label>いちばん上<input type="number" id="gedMax"></label>
+              <label>前につける文字<input type="text" id="gedPre" maxlength="6" placeholder="例：Lv."></label>
+              <label>後ろにつける文字<input type="text" id="gedSuf" maxlength="6" placeholder="例：★"></label>
+            </div>
+          </div>
+          <div class="f">結果（文字と光り方）
+            <div class="gedrows" id="gedRes"></div>
+            <button type="button" class="btn sm ghost" id="gedAddRes">＋ 結果を追加</button>
+          </div>
+          <label class="f">縛りの見出し<input type="text" id="gedTag" maxlength="12" placeholder="縛り"></label>
+          <label class="f">よく使う縛り（「、」か「,」で区切る）<input type="text" id="gedTags" maxlength="200" placeholder="例：初見、片手、ミラー"></label>
+          <p class="err" id="gedErr" hidden></p>
+          <div class="actions">
+            <button type="button" class="btn ghost" id="gedCancel">やめる</button>
+            <button type="button" class="btn primary" id="gedSave">保存してこのゲームを使う</button>
+          </div>
         </div>
         <label class="f">曲名
           <input type="text" id="song" placeholder="例：ロキ" maxlength="60">
@@ -290,8 +322,8 @@
 <video id="vid" playsinline preload="auto"></video>
 <video id="thumbVid" muted playsinline preload="auto"></video>
 
-<script src="render.js?v=0.5"></script>
-<script src="fastexport.js?v=0.5"></script>
-<script src="app.js?v=0.5"></script>
+<script src="render.js?v=0.6"></script>
+<script src="fastexport.js?v=0.6"></script>
+<script src="app.js?v=0.6"></script>
 </body>
 </html>
