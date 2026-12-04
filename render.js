@@ -27,7 +27,7 @@ const D = (id, c, c2) => (c2 ? { id, c, c2 } : { id, c });
 const RES = (...a) => a.map(([id, big], i) => ({ id, label: big.replace(/[!！]+$/, ''), big, tier: i }));
 // group: mobile = スマホ / arcade = ゲーセン / pc = PC・家庭用・VR / free = 自由入力
 const GAME_GROUPS = [
-  { id: 'mobile', name: 'スマホ' }, { id: 'arcade', name: 'ゲーセン' }, { id: 'pc', name: 'PC・家庭用・VR' },
+  { id: 'browser', name: 'ブラウザ' }, { id: 'mobile', name: 'スマホ' }, { id: 'arcade', name: 'ゲーセン' }, { id: 'pc', name: 'PC・家庭用・VR' },
   { id: 'mine', name: '自分で登録したゲーム' }, { id: 'free', name: 'その他' },
 ];
 const GAMES = [
@@ -127,6 +127,13 @@ const GAMES = [
     ],
     tags: ['初見', '片手', '親指', '目隠し'],
     detail: '例：10,001,234' },
+  // ---- v0.7：MUSIC LiDAR（https://music-lidar.com 4キーのブラウザ音ゲー。色はサイトの CSS と同じ）----
+  { id: 'musiclidar', name: 'MUSIC LiDAR', group: 'browser', song: '例：First Light', defDiff: 'HARD', defResult: 'AP', tagHead: '縛り',
+    diffs: [D('EASY', '#6dffb0'), D('NORMAL', '#ffd25e'), D('HARD', '#ff5a8a'), D('EXTRA', '#c06bff'), D('INFERNO', '#ff7a45', '#ff4fd8')],
+    level: { kind: 'int', min: 1, max: 20, def: 12, name: 'レベル' },
+    results: RES(['CLEAR', 'CLEAR!'], ['FC', 'FULL COMBO!'], ['AP', 'ALL PERFECT!']),
+    tags: ['初見', '片手', '親指', '練習モードなし', '段位道場', 'ハイスピード'],
+    detail: '例：1,000,000 / MAX / ACCURACY 100.00%' },
   // ---- ここから v0.6 で追加 ----
   { id: 'musedash', name: 'Muse Dash', group: 'mobile', defDiff: 'MASTER', defResult: 'AP', tagHead: '縛り',
     diffs: [D('EASY', '#3cc0ff'), D('HARD', '#ffb300'), D('MASTER', '#d63cff'), D('HIDDEN', '#4a4a6a', '#ff3c8a')],
