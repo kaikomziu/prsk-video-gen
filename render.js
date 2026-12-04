@@ -17,18 +17,116 @@ const FONTS = [
   { id: 'noto',      name: 'Noto Sans JP', css: '"Noto Sans JP"', w: 900 },
 ];
 
-const DIFFS = [
-  { id: 'EASY',   c: '#47d16c' },
-  { id: 'NORMAL', c: '#3fa7ff' },
-  { id: 'HARD',   c: '#ffbe2e' },
-  { id: 'EXPERT', c: '#ff4f6d' },
-  { id: 'MASTER', c: '#b65cff' },
-  { id: 'APPEND', c: '#ff8ad8', c2: '#b88cff' },
-];
-const RESULTS = [
-  { id: 'CLEAR', label: 'CLEAR',       big: 'CLEAR!' },
-  { id: 'FC',    label: 'FULL COMBO',  big: 'FULL COMBO!' },
-  { id: 'AP',    label: 'ALL PERFECT', big: 'ALL PERFECT!' },
+// ゲームの登録表。1つ足すだけで選べるゲームが増える
+//  diffs   : 難易度（c = 色、c2 があればグラデーション）
+//  level   : レベルの形。int = 整数 / dec = 小数（osu! の★）/ plus = 整数＋「+」/ text = 自由入力
+//  results : 結果。tier 0 = クリア系、1 = フルコンボ系、2 = 全部パーフェクト系（光り方が変わる）
+//  tagHead : 縛りタグの先頭に出す見出し、tags = よく使う縛り
+const GAMES = [
+  { id: 'prsk', name: 'プロセカ', song: '例：ロキ', defDiff: 'MASTER', defResult: 'AP', tagHead: '縛り',
+    diffs: [
+      { id: 'EASY', c: '#47d16c' }, { id: 'NORMAL', c: '#3fa7ff' }, { id: 'HARD', c: '#ffbe2e' },
+      { id: 'EXPERT', c: '#ff4f6d' }, { id: 'MASTER', c: '#b65cff' }, { id: 'APPEND', c: '#ff8ad8', c2: '#b88cff' },
+    ],
+    level: { kind: 'int', min: 5, max: 40, def: 30, name: 'レベル' },
+    results: [
+      { id: 'CLEAR', label: 'CLEAR', big: 'CLEAR!', tier: 0 },
+      { id: 'FC', label: 'FULL COMBO', big: 'FULL COMBO!', tier: 1 },
+      { id: 'AP', label: 'ALL PERFECT', big: 'ALL PERFECT!', tier: 2 },
+    ],
+    tags: ['片手', '親指', '初見', '低速', '高速', 'ミラー', '逆手', '目隠し'],
+    detail: '例：GREAT 2 / GOOD 0' },
+  { id: 'gd', name: 'Geometry Dash', song: '例：Bloodbath', defDiff: 'Extreme Demon', defResult: 'COMPLETE', tagHead: '縛り',
+    diffs: [
+      { id: 'Auto', c: '#b9c2d6' }, { id: 'Easy', c: '#38b6ff' }, { id: 'Normal', c: '#3ccf5a' },
+      { id: 'Hard', c: '#ffc21f' }, { id: 'Harder', c: '#ff7a2e' }, { id: 'Insane', c: '#ff4fa3' },
+      { id: 'Easy Demon', c: '#a57bff' }, { id: 'Medium Demon', c: '#8f5cff' }, { id: 'Hard Demon', c: '#ff3b3b' },
+      { id: 'Insane Demon', c: '#e0245e' }, { id: 'Extreme Demon', c: '#c4122f', c2: '#5a0a1a' },
+    ],
+    level: { kind: 'int', min: 1, max: 10, def: 10, name: '星（★）', fmt: v => v + '★' },
+    results: [
+      { id: 'NEWBEST', label: 'NEW BEST', big: 'NEW BEST!', tier: 0 },
+      { id: 'COMPLETE', label: 'LEVEL COMPLETE', big: 'LEVEL COMPLETE!', tier: 1 },
+      { id: 'COINS', label: 'COMPLETE＋全コイン', big: 'ALL COINS!', tier: 2 },
+    ],
+    tags: ['初見', 'ノーミス', 'Startpos なし', '練習なし', '60Hz', 'LDM', '片手'],
+    detail: '例：87% / Attempt 1234' },
+  { id: 'osu', name: 'osu!', song: '例：Blue Zenith', defDiff: 'Insane', defResult: 'FC', tagHead: 'MODS',
+    diffs: [
+      { id: 'Easy', c: '#4fc0ff' }, { id: 'Normal', c: '#66e04f' }, { id: 'Hard', c: '#f2d74c' },
+      { id: 'Insane', c: '#ff6b6b' }, { id: 'Expert', c: '#c644b8' }, { id: 'Expert+', c: '#6563de', c2: '#1b1464' },
+    ],
+    level: { kind: 'dec', min: 0, max: 15, step: 0.01, def: 5.5, name: '★（スター）', fmt: v => (+v).toFixed(2) + '★' },
+    results: [
+      { id: 'PASS', label: 'PASS', big: 'PASS!', tier: 0 },
+      { id: 'S', label: 'S ランク', big: 'S RANK!', tier: 1 },
+      { id: 'FC', label: 'FULL COMBO', big: 'FULL COMBO!', tier: 1 },
+      { id: 'SS', label: 'SS（100%）', big: 'SS!', tier: 2 },
+    ],
+    tags: ['HD', 'HR', 'DT', 'NC', 'FL', 'EZ', 'HT', 'NF', 'SD', 'PF'],
+    detail: '例：98.76% / 512pp / 1234x' },
+  { id: 'taiko', name: '太鼓の達人', song: '例：曲名', defDiff: 'おに', defResult: 'FC', tagHead: '縛り',
+    diffs: [
+      { id: 'かんたん', c: '#ff7a3d' }, { id: 'ふつう', c: '#7bc94a' }, { id: 'むずかしい', c: '#5f8fd9' },
+      { id: 'おに', c: '#e0337f' }, { id: 'おに（裏）', c: '#7a3dd9', c2: '#2a1a5e' },
+    ],
+    level: { kind: 'int', min: 1, max: 10, def: 10, name: '★の数', fmt: v => '★' + v },
+    results: [
+      { id: 'CLEAR', label: 'クリア', big: 'クリア！', tier: 0 },
+      { id: 'FC', label: 'フルコンボ', big: 'フルコンボ！', tier: 1 },
+      { id: 'AP', label: '全良', big: '全良！', tier: 2 },
+    ],
+    tags: ['初見', 'ばいそく', 'さんばい', 'ドロン', 'あべこべ', 'でたらめ', '片手'],
+    detail: '例：可 3 / 不可 0' },
+  { id: 'maimai', name: 'maimai', song: '例：曲名', defDiff: 'MASTER', defResult: 'AP', tagHead: '縛り',
+    diffs: [
+      { id: 'BASIC', c: '#45c124' }, { id: 'ADVANCED', c: '#ffb400' }, { id: 'EXPERT', c: '#ff6b81' },
+      { id: 'MASTER', c: '#9f51dc' }, { id: 'Re:MASTER', c: '#e7c8ff', c2: '#b17cff' },
+    ],
+    level: { kind: 'plus', min: 1, max: 15, def: 13, name: 'レベル' },
+    results: [
+      { id: 'CLEAR', label: 'CLEAR', big: 'CLEAR!', tier: 0 },
+      { id: 'FC', label: 'FC', big: 'FULL COMBO!', tier: 1 },
+      { id: 'FCP', label: 'FC+', big: 'FULL COMBO+!', tier: 1 },
+      { id: 'AP', label: 'AP', big: 'ALL PERFECT!', tier: 2 },
+      { id: 'APP', label: 'AP+', big: 'ALL PERFECT+!', tier: 2 },
+    ],
+    tags: ['初見', '片手', 'ミラー', '高速', '目隠し'],
+    detail: '例：100.5000% SSS+' },
+  { id: 'chuni', name: 'CHUNITHM', song: '例：曲名', defDiff: 'MASTER', defResult: 'AJ', tagHead: '縛り',
+    diffs: [
+      { id: 'BASIC', c: '#3cc07a' }, { id: 'ADVANCED', c: '#ff9c2a' }, { id: 'EXPERT', c: '#ff4a6e' },
+      { id: 'MASTER', c: '#a24bff' }, { id: 'ULTIMA', c: '#3a3a3a', c2: '#d9254a' },
+    ],
+    level: { kind: 'plus', min: 1, max: 15, def: 14, name: 'レベル' },
+    results: [
+      { id: 'CLEAR', label: 'CLEAR', big: 'CLEAR!', tier: 0 },
+      { id: 'FC', label: 'FULL COMBO', big: 'FULL COMBO!', tier: 1 },
+      { id: 'AJ', label: 'ALL JUSTICE', big: 'ALL JUSTICE!', tier: 2 },
+    ],
+    tags: ['初見', '片手', 'ミラー', '高速'],
+    detail: '例：1,009,900 / JUSTICE 12' },
+  { id: 'arcaea', name: 'Arcaea', song: '例：曲名', defDiff: 'FUTURE', defResult: 'FR', tagHead: '縛り',
+    diffs: [
+      { id: 'PAST', c: '#3a9ddc' }, { id: 'PRESENT', c: '#78b945' }, { id: 'FUTURE', c: '#8b4fa8' },
+      { id: 'ETERNAL', c: '#6f6ab8' }, { id: 'BEYOND', c: '#c2203a', c2: '#5c0f1c' },
+    ],
+    level: { kind: 'plus', min: 1, max: 12, def: 10, name: 'レベル' },
+    results: [
+      { id: 'TC', label: 'TRACK COMPLETE', big: 'TRACK COMPLETE!', tier: 0 },
+      { id: 'FR', label: 'FULL RECALL', big: 'FULL RECALL!', tier: 1 },
+      { id: 'PM', label: 'PURE MEMORY', big: 'PURE MEMORY!', tier: 2 },
+    ],
+    tags: ['初見', '片手', '親指', '目隠し'],
+    detail: '例：10,001,234' },
+  // その他：難易度も結果も自分で入力する
+  { id: 'custom', name: 'その他（自由入力）', song: '例：曲名', custom: true, tagHead: '縛り',
+    diffs: [], level: { kind: 'text', def: '', name: 'レベル（自由に）' },
+    results: [
+      { id: 't0', label: 'クリア系', tier: 0 }, { id: 't1', label: 'フルコンボ系', tier: 1 }, { id: 't2', label: 'パーフェクト系', tier: 2 },
+    ],
+    tags: ['初見', '片手', '親指', '目隠し', 'ミラー'],
+    detail: '例：スコア 1,000,000' },
 ];
 const THEMES = [
   { id: 'teal',   name: 'ミント',   a: '#3dd6c8', b: '#7af0e4' },
@@ -111,8 +209,37 @@ const TEXT_STYLES = [
 const POSITIONS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
 
 const findBy = (list, id, fb = 0) => list.find(x => x.id === id) || list[fb];
-const diffOf = id => findBy(DIFFS, id, 4);
-const resOf = id => findBy(RESULTS, id);
+const gameOf = id => findBy(GAMES, id);
+// いまの難易度（その他のときは入力した名前と色）
+function diffOf(S) {
+  const g = gameOf(S.game);
+  if (g.custom) return { id: (S.cDiff || '').trim() || 'DIFFICULTY', c: S.cDiffColor || '#b65cff' };
+  return g.diffs.find(d => d.id === S.diff) || g.diffs.find(d => d.id === g.defDiff) || g.diffs[0];
+}
+// いまの結果 { id, label, big, tier }
+function resOf(S) {
+  const g = gameOf(S.game);
+  if (g.custom) {
+    const t = Math.max(0, Math.min(2, +S.cResTier || 0)), txt = (S.cRes || '').trim() || 'CLEAR!';
+    return { id: 'custom', label: txt, big: txt, tier: t };
+  }
+  return g.results.find(r => r.id === S.result) || g.results.find(r => r.id === g.defResult) || g.results[0];
+}
+// レベルの表示用の文字（出さないときは空）
+function levelText(S) {
+  const L = gameOf(S.game).level;
+  if (S.levelOn === false) return '';
+  if (L.kind === 'text') return String(S.levelTxt || '').trim();
+  if (L.kind === 'plus') return S.level + (S.plus ? '+' : '');
+  return L.fmt ? L.fmt(S.level) : String(S.level);
+}
+const tagHead = S => gameOf(S.game).tagHead || '縛り';
+// 明るい色か（文字を黒にするため）
+function isLight(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return false;
+  const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 186;
+}
 const easeOf = id => findBy(EASINGS, id, 3);
 const entOf = id => findBy(ENTRANCES, id, 1);
 const transOf = id => findBy(TRANSITIONS, id);
@@ -231,14 +358,14 @@ function drawVideo(ctx, W, H, v, blur = 0, dark = 0) {
 // ============================================================
 // 難易度のバッジ（例：MASTER 32）。幅を返す
 function drawDiffBadge(ctx, cx, cy, S, u, scale = 1, align = 'center') {
-  const d = diffOf(S.diff);
+  const d = diffOf(S), name = d.id, lv = levelText(S);
   const h = 58 * u * scale;
   ctx.font = font(34 * u * scale, 900);
-  const nameW = ctx.measureText(d.id).width;
+  const nameW = ctx.measureText(name).width;
   ctx.font = font(40 * u * scale, 900);
-  const lvW = ctx.measureText(String(S.level)).width;
+  const lvW = lv ? ctx.measureText(lv).width : 0;
   const pad = 22 * u * scale, gap = 18 * u * scale;
-  const w = pad + nameW + gap + lvW + pad * 1.1;
+  const w = lv ? pad + nameW + gap + lvW + pad * 1.1 : pad * 2 + nameW;
   const x = align === 'center' ? cx - w / 2 : align === 'right' ? cx - w : cx;
   const y = cy - h / 2;
   let fill = d.c;
@@ -247,14 +374,17 @@ function drawDiffBadge(ctx, cx, cy, S, u, scale = 1, align = 'center') {
   ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 16 * u; ctx.shadowOffsetY = 4 * u;
   rr(ctx, x, y, w, h, h / 2); ctx.fillStyle = fill; ctx.fill();
   ctx.restore();
-  const lx = x + pad + nameW + gap * 0.6;
-  rr(ctx, lx, y + 6 * u * scale, lvW + gap * 1.1, h - 12 * u * scale, (h - 12 * u * scale) / 2);
-  ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fill();
   ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-  ctx.fillStyle = '#fff'; ctx.font = font(34 * u * scale, 900);
-  ctx.fillText(d.id, x + pad, cy + 1 * u);
-  ctx.fillStyle = d.c; ctx.font = font(40 * u * scale, 900);
-  ctx.fillText(String(S.level), lx + gap * 0.55, cy + 2 * u);
+  const light = isLight(d.c);
+  ctx.fillStyle = light ? '#1a1d33' : '#fff'; ctx.font = font(34 * u * scale, 900);
+  ctx.fillText(name, x + pad, cy + 1 * u);
+  if (lv) {
+    const lx = x + pad + nameW + gap * 0.6;
+    rr(ctx, lx, y + 6 * u * scale, lvW + gap * 1.1, h - 12 * u * scale, (h - 12 * u * scale) / 2);
+    ctx.fillStyle = light ? 'rgba(26,29,51,.92)' : 'rgba(255,255,255,.95)'; ctx.fill();
+    ctx.fillStyle = light ? '#fff' : d.c; ctx.font = font(40 * u * scale, 900);
+    ctx.fillText(lv, lx + gap * 0.55, cy + 2 * u);
+  }
   return w;
 }
 
@@ -271,7 +401,7 @@ function drawTags(ctx, tags, x, y, u, align = 'left', size = 26, maxW = 1e9) {
   ctx.translate(cx, y); ctx.scale(sc, sc);
   let px = 0;
   tags.forEach((t, i) => {
-    const head = t === '縛り' && i === 0;
+    const head = i === 0 && t === R.tagHead;
     rr(ctx, px, 0, ws[i], h, h / 2);
     ctx.fillStyle = head ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.14)'; ctx.fill();
     ctx.lineWidth = 2 * u; ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.stroke();
@@ -284,13 +414,13 @@ function drawTags(ctx, tags, x, y, u, align = 'left', size = 26, maxW = 1e9) {
   return h;
 }
 
-function resultFill(ctx, id, x, w, time) {
+function resultFill(ctx, tier, x, w, time) {
   const g = ctx.createLinearGradient(x, 0, x + w, 0);
-  if (id === 'AP') {
+  if (tier === 2) {
     const cols = ['#ff7ad9', '#ffd36e', '#7dffb2', '#6ed8ff', '#b88cff', '#ff7ad9'];
     const off = (time * 0.35) % 1;
     for (let i = 0; i < cols.length; i++) g.addColorStop(((i / (cols.length - 1)) + off) % 1, cols[i]);
-  } else if (id === 'FC') {
+  } else if (tier === 1) {
     g.addColorStop(0, '#ff8fc8'); g.addColorStop(0.5, '#ffe27a'); g.addColorStop(1, '#ff9f6e');
   } else {
     g.addColorStop(0, '#9ff5ff'); g.addColorStop(1, '#ffffff');
@@ -299,14 +429,14 @@ function resultFill(ctx, id, x, w, time) {
 }
 // 結果の文字（CLEAR! / FULL COMBO! / ALL PERFECT!）
 function drawResultText(ctx, S, cx, cy, u, maxW, size, time) {
-  const r = resOf(S.result);
+  const r = resOf(S);
   const px = fitFont(ctx, r.big, maxW, size * u, 900);
   const w = ctx.measureText(r.big).width;
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   ctx.lineWidth = px * 0.16; ctx.strokeStyle = 'rgba(20,12,40,.85)'; ctx.strokeText(r.big, cx, cy);
   ctx.lineWidth = px * 0.06; ctx.strokeStyle = '#fff'; ctx.strokeText(r.big, cx, cy);
-  ctx.fillStyle = resultFill(ctx, r.id, cx - w / 2, w, time);
+  ctx.fillStyle = resultFill(ctx, r.tier, cx - w / 2, w, time);
   ctx.fillText(r.big, cx, cy);
   ctx.restore();
 }
@@ -406,7 +536,7 @@ function drawIntro(ctx, W, H, u, S, v, t) {
   const by = cy + 80 * su + extraH;
   enter(t, 0.35, cx, by, () => drawDiffBadge(ctx, cx, by, S, su, 1.1));
   const ty = cy + 150 * su + extraH;
-  if (S.shibari.length) enter(t, 0.5, cx, ty + 24 * su, () => drawTags(ctx, ['縛り', ...S.shibari], cx, ty, su, 'center', 28, W * 0.9));
+  if (S.shibari.length) enter(t, 0.5, cx, ty + 24 * su, () => drawTags(ctx, [tagHead(S), ...S.shibari], cx, ty, su, 'center', 28, W * 0.9));
   if (S.introShowResult) {
     const ry = cy - 190 * su - extraH;
     enter(t, 0.6, cx, ry, () => drawResultText(ctx, S, cx, ry, su, W * 0.7, 80, t), S.entResult, 0.6);
@@ -460,22 +590,30 @@ function drawResult(ctx, W, H, u, S, v, t) {
   // 光
   ctx.save();
   const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 560 * u);
-  const col = S.result === 'AP' ? '#ffffff' : S.result === 'FC' ? '#ffd36e' : th.a;
+  const tier = resOf(S).tier;
+  const col = tier === 2 ? '#ffffff' : tier === 1 ? '#ffd36e' : th.a;
   rg.addColorStop(0, col + '55'); rg.addColorStop(1, col + '00');
   ctx.globalAlpha = a; ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
   ctx.restore();
-  if (S.result !== 'CLEAR' && S.sparkle !== false) drawSparkles(ctx, W, H, R.u, t, S.result === 'AP' ? 46 : 28, S.result === 'AP' ? '#ffe6fb' : '#ffe27a');
+  if (tier > 0 && S.sparkle !== false) drawSparkles(ctx, W, H, R.u, t, tier === 2 ? 46 : 28, tier === 2 ? '#ffe6fb' : '#ffe27a');
 
   enter(t, 0.15, cx, cy, () => drawResultText(ctx, S, cx, cy, u, W * 0.9, 150, t), S.entResult, 0.6);
+  const detail = (S.detail || '').trim();
+  if (detail) enter(t, 0.45, cx, cy + 100 * u, () => {
+    fitFont(ctx, detail, W * 0.8, 42 * u, 800);
+    ctx.save(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 10 * u;
+    ctx.fillText(detail, cx, cy + 100 * u); ctx.restore();
+  });
   const song = S.song || '曲名';
-  const py = cy + 130 * u;
+  const py = cy + (detail ? 175 : 130) * u;
   enter(t, 0.6, cx, py, () => {
     fitFont(ctx, song, W * 0.8, 52 * u, 900);
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(song, cx, py);
   });
   enter(t, 0.75, cx, py + 72 * u, () => drawDiffBadge(ctx, cx, py + 72 * u, S, u, 0.85));
-  if (S.shibari.length) enter(t, 0.9, cx, py + 140 * u, () => drawTags(ctx, ['縛り', ...S.shibari], cx, py + 120 * u, u, 'center', 26, W * 0.9));
+  if (S.shibari.length) enter(t, 0.9, cx, py + 140 * u, () => drawTags(ctx, [tagHead(S), ...S.shibari], cx, py + 120 * u, u, 'center', 26, W * 0.9));
 }
 
 function drawEnd(ctx, W, H, u, S, v, t) {
@@ -598,7 +736,7 @@ function renderFrame(ctx, W, H, phase, t, S, v, tl) {
   Object.assign(R, {
     ctx, W, H, u, S,
     ease: easeOf(S.ease).fn, speed: Math.max(0.25, +S.speed || 1), ent: S.ent || 'up',
-    fontCss: f.css, fontW: f.w,
+    fontCss: f.css, fontW: f.w, tagHead: tagHead(S),
   });
   curZoom = S.zoom || 'fit';
   ctx.save();

@@ -7,11 +7,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800;900&family=Zen+Maru+Gothic:wght@900&family=Dela+Gothic+One&family=Mochiy+Pop+One&family=RocknRoll+One&family=Kosugi+Maru&family=Noto+Sans+JP:wght@900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=0.4">
+<link rel="stylesheet" href="style.css?v=0.5">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="dot"></span>プロセカ動画メーカー <small>v0.4</small></div>
+  <div class="brand"><span class="dot"></span>プロセカ動画メーカー <small>v0.5</small></div>
   <ol class="steps" id="steps">
     <li data-step="1">動画</li>
     <li data-step="2">切り抜き</li>
@@ -73,19 +73,28 @@
       <!-- STEP 3: 曲の情報 -->
       <section class="step" id="step3" hidden>
         <h2>曲の情報</h2>
+        <div class="f">ゲーム
+          <div class="chips" id="gameChips"></div>
+        </div>
         <label class="f">曲名
           <input type="text" id="song" placeholder="例：ロキ" maxlength="60">
         </label>
         <div class="f">難易度
           <div class="chips diff" id="diffChips"></div>
+          <div class="addrow" id="cDiffRow" hidden><input type="text" id="cDiff" placeholder="難易度の名前（例：HARD）" maxlength="20"><input type="color" id="cDiffColor" title="バッジの色"></div>
         </div>
-        <label class="f">難易度の値（レベル）
-          <div class="lv"><input type="range" id="levelR" min="1" max="40"><input type="number" id="level" min="1" max="40"></div>
-        </label>
+        <div class="f"><span class="lvhead"><span id="levelName">レベル</span><label class="sw sm"><input type="checkbox" id="levelOn"><span></span>表示する</label></span>
+          <div class="lv" id="levelNumRow"><input type="range" id="levelR"><input type="number" id="level"><label class="sw sm" id="plusWrap"><input type="checkbox" id="plus"><span></span>＋</label></div>
+          <input type="text" id="levelTxt" maxlength="12" placeholder="例：12 / Lv.27 / ★9" hidden>
+        </div>
         <div class="f">結果
           <div class="chips res" id="resChips"></div>
+          <input type="text" id="cRes" maxlength="30" placeholder="結果の文字（例：FULL COMBO!）" hidden>
         </div>
-        <div class="f">縛り（あれば）
+        <label class="f">スコア・くわしく（任意・結果の下に出ます）
+          <input type="text" id="detail" maxlength="50">
+        </label>
+        <div class="f"><span id="tagTitle">縛り（あれば）</span>
           <div class="chips multi" id="shibChips"></div>
           <div class="addrow"><input type="text" id="shibAdd" placeholder="ほかの縛りを追加" maxlength="20"><button class="btn sm" id="shibAddBtn">追加</button></div>
         </div>
@@ -281,8 +290,8 @@
 <video id="vid" playsinline preload="auto"></video>
 <video id="thumbVid" muted playsinline preload="auto"></video>
 
-<script src="render.js?v=0.4"></script>
-<script src="fastexport.js?v=0.4"></script>
-<script src="app.js?v=0.4"></script>
+<script src="render.js?v=0.5"></script>
+<script src="fastexport.js?v=0.5"></script>
+<script src="app.js?v=0.5"></script>
 </body>
 </html>

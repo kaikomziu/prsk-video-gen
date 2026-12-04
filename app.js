@@ -10,7 +10,6 @@ const octx = out.getContext('2d');
 const trimView = $('#trimView');
 const tctx = trimView.getContext('2d');
 
-const SHIBARI_PRESETS = ['片手', '親指', '初見', '低速', '高速', 'ミラー', '逆手', '目隠し'];
 const QUALS = [
   { id: 'source', name: '元の画質' },
   { id: '1080', name: '1080p' },
@@ -49,7 +48,9 @@ function newTextLayer(over = {}) {
 // ---- 状態 ----
 const S = {
   mode: 'full', url: null, fileName: '', duration: 0, start: 0, end: 0,
-  song: '', diff: 'MASTER', level: 30, result: 'AP', shibari: [], customShibari: [],
+  song: '', game: 'prsk', diff: 'MASTER', level: 30, result: 'AP', shibari: [], customShibari: [],
+  plus: false, levelOn: true, levelTxt: '', detail: '',
+  cDiff: '', cDiffColor: '#b65cff', cRes: '', cResTier: 1, perGame: {},
   subOn: true, subText: 'チャンネル登録お願いします！',
   likeOn: true, likeText: '高評価もよろしくね！', channel: '',
   introOn: true, introShowResult: false, hudOn: true, resultOn: true, sparkle: true,
@@ -74,7 +75,10 @@ const STYLE_KEYS = ['subOn', 'subText', 'likeOn', 'likeText', 'channel', 'introO
   'aspect', 'zoom', 'ease', 'speed', 'ent', 'entResult', 'trans', 'layers',
   'bgmVol', 'gameVol', 'bgmFade', 'bgmLoop', 'bgmStart', 'bgmMode', 'bgmScenes'];
 // 次回も残しておく設定
-const KEEP = [...STYLE_KEYS, 'quality', 'fps', 'exportMode', 'customShibari', 'diff'];
+// ゲームごとに別々に覚えておく項目（ゲームを切り替えても前の入力が戻る）
+const GAME_KEYS = ['diff', 'level', 'plus', 'levelOn', 'levelTxt', 'result', 'shibari', 'customShibari', 'detail',
+  'cDiff', 'cDiffColor', 'cRes', 'cResTier'];
+const KEEP = [...STYLE_KEYS, 'quality', 'fps', 'exportMode', 'customShibari', 'diff', 'game', 'perGame'];
 const EXPORT_MODES = [
   { id: 'fast', name: '高速（おすすめ）' },
   { id: 'realtime', name: 'リアルタイム録画（予備）' },
@@ -92,10 +96,25 @@ let saveTimer = 0;
 function savePrefs() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
+    stashGame();
     try { const o = {}; for (const k of KEEP) o[k] = S[k]; localStorage.setItem('prskvm', JSON.stringify(o)); } catch (e) { }
   }, 300);
 }
 
+// いまのゲームの入力を perGame にしまう
+function stashGame() {
+  S.perGame = S.perGame || {};
+  S.perGame[S.game] = clone(Object.fromEntries(GAME_KEYS.map(k => [k, S[k]])));
+}
+function switchGame(id) {
+  if (id === S.game) return;
+  stashGame();
+  const g = gameOf(id), saved = (S.perGame || {})[id];
+  S.game = g.id;
+  const def = { diff: g.defDiff, level: g.level.def, plus: false, levelOn: true, levelTxt: '', result: g.defResult,
+    shibari: [], customShibari: [], detail: '', cDiff: '', cDiffColor: '#b65cff', cRes: '', cResTier: 1 };
+  for (const k of GAME_KEYS) S[k] = saved && k in saved ? saved[k] : clone(def[k]);
+}
 const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${(s % 60).toFixed(2).padStart(5, '0')}`; };
 
 // ---- 時間割り ----
@@ -291,7 +310,7 @@ function chips(el, items, get, set, opt = {}) {
 
 function renderShibari() {
   const el = $('#shibChips'); el.innerHTML = '';
-  for (const name of [...SHIBARI_PRESETS, ...S.customShibari]) {
+  for (const name of [...gameOf(S.game).tags, ...S.customShibari]) {
     const b = h('button', { type: 'button', textContent: name });
     b.classList.toggle('on', S.shibari.includes(name));
     b.onclick = () => {
@@ -312,7 +331,7 @@ function renderShibari() {
 function addShibari() {
   const v = $('#shibAdd').value.trim();
   if (!v) return;
-  if (!SHIBARI_PRESETS.includes(v) && !S.customShibari.includes(v)) S.customShibari.push(v);
+  if (!gameOf(S.game).tags.includes(v) && !S.customShibari.includes(v)) S.customShibari.push(v);
   if (!S.shibari.includes(v)) S.shibari.push(v);
   $('#shibAdd').value = '';
   renderShibari(); changed();
@@ -320,11 +339,54 @@ function addShibari() {
 $('#shibAddBtn').onclick = addShibari;
 $('#shibAdd').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addShibari(); } };
 
+// ゲームによって変わる部分（難易度・レベル・結果・縛り）
+const TIER_COLORS = ['#6ed8ff', '#ffd36e', '#ff7ad9'];
+function initGameForm() {
+  const g = gameOf(S.game), L = g.level;
+  $('#song').placeholder = g.song;
+  $('#diffChips').hidden = !!g.custom; $('#cDiffRow').hidden = !g.custom;
+  if (!g.custom) {
+    if (!g.diffs.some(d => d.id === S.diff)) S.diff = g.defDiff;
+    chips($('#diffChips'), g.diffs, () => S.diff, v => S.diff = v, { color: d => d.c });
+  }
+  // 結果：その他のときはボタンで光り方を選び、文字は自分で入力
+  $('#cRes').hidden = !g.custom;
+  if (g.custom) chips($('#resChips'), g.results, () => 't' + S.cResTier, v => S.cResTier = +v.slice(1), { color: r => TIER_COLORS[r.tier] });
+  else {
+    if (!g.results.some(r => r.id === S.result)) S.result = g.defResult;
+    chips($('#resChips'), g.results, () => S.result, v => S.result = v, { color: r => TIER_COLORS[r.tier] });
+  }
+  // レベル
+  $('#levelName').textContent = L.name;
+  const isNum = L.kind !== 'text';
+  $('#levelNumRow').hidden = !isNum; $('#levelTxt').hidden = isNum;
+  $('#plusWrap').hidden = L.kind !== 'plus';
+  const lv = $('#level'), lvr = $('#levelR'), step = L.step || 1;
+  for (const el of [lv, lvr]) { el.min = L.min; el.max = L.max; el.step = step; }
+  if (isNum) {
+    let v = parseFloat(S.level);
+    if (isNaN(v) || v < L.min || v > L.max) v = L.def;
+    S.level = v; lv.value = lvr.value = v;
+  }
+  lv.oninput = () => { const v = parseFloat(lv.value); if (v >= L.min && v <= L.max) { S.level = v; lvr.value = v; changed(); } };
+  lvr.oninput = () => { S.level = +lvr.value; lv.value = S.level; changed(); };
+  const lon = $('#levelOn'); lon.checked = S.levelOn !== false;
+  lon.onchange = () => { S.levelOn = lon.checked; changed(); };
+  const pl = $('#plus'); pl.checked = !!S.plus; pl.onchange = () => { S.plus = pl.checked; changed(); };
+  const bind = (id, key) => { const el = $('#' + id); el.value = S[key] || ''; el.oninput = () => { S[key] = el.value; changed(); }; };
+  bind('levelTxt', 'levelTxt'); bind('detail', 'detail'); bind('cDiff', 'cDiff'); bind('cRes', 'cRes');
+  $('#cDiffColor').value = S.cDiffColor || '#b65cff';
+  $('#cDiffColor').oninput = e => { S.cDiffColor = e.target.value; changed(); };
+  $('#detail').placeholder = g.detail;
+  $('#tagTitle').textContent = g.tagHead === '縛り' ? '縛り（あれば）' : `${g.tagHead}（あれば）`;
+  $('#shibAdd').placeholder = g.tagHead === '縛り' ? 'ほかの縛りを追加' : `ほかの${g.tagHead}を追加`;
+  renderShibari();
+}
+
 // 設定を画面に反映（プリセット読み込み後にも呼ぶ）
 function initForm() {
-  chips($('#diffChips'), DIFFS, () => S.diff, v => S.diff = v, { color: d => d.c });
-  chips($('#resChips'), RESULTS, () => S.result, v => S.result = v,
-    { color: r => r.id === 'AP' ? '#ff7ad9' : r.id === 'FC' ? '#ffd36e' : '#6ed8ff' });
+  chips($('#gameChips'), GAMES, () => S.game, v => { switchGame(v); initGameForm(); });
+  initGameForm();
   chips($('#themeChips'), THEMES, () => S.theme, v => { S.theme = v; $('#customColorRow').hidden = v !== 'custom'; },
     { color: t => t.id === 'custom' ? S.customColor : t.a });
   $('#customColorRow').hidden = S.theme !== 'custom';
@@ -351,10 +413,6 @@ function initForm() {
   bindText('channel', 'channel');
   ['subOn', 'likeOn', 'introOn', 'introShowResult', 'hudOn', 'resultOn', 'sparkle'].forEach(bindCheck);
   bindNum('introSec', 1, 15); bindNum('resultSec', 1, 15); bindNum('endSec', 1, 15);
-  const lv = $('#level'), lvr = $('#levelR');
-  lv.value = lvr.value = S.level;
-  lv.oninput = () => { const v = parseInt(lv.value); if (v >= 1 && v <= 40) { S.level = v; lvr.value = v; changed(); } };
-  lvr.oninput = () => { S.level = +lvr.value; lv.value = S.level; changed(); };
 
   const sp = $('#speed');
   sp.value = S.speed; $('#speedVal').textContent = `×${(+S.speed).toFixed(2)}`;
@@ -1081,8 +1139,8 @@ $('#exportBtn').onclick = async () => {
   if (!res) { showPhase(curPhase); return; }
   if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
   lastBlobUrl = URL.createObjectURL(res.blob);
-  const r = resOf(S.result);
-  const name = safeName(`${S.song || S.fileName || 'prsk'}_${S.diff}${S.level}_${r.label.replace(' ', '')}`) + '.' + res.ext;
+  const r = resOf(S);
+  const name = safeName(`${S.song || S.fileName || 'video'}_${diffOf(S).id}${levelText(S)}_${r.label.replace(/\s/g, '')}`) + '.' + res.ext;
   const a = $('#dlLink');
   a.href = lastBlobUrl; a.download = name; a.hidden = false;
   a.textContent = `ダウンロード（${name}・${(res.blob.size / 1048576).toFixed(1)}MB）`;

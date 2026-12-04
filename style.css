@@ -177,3 +177,9 @@ h2{margin:0 0 16px;font-size:22px;font-weight:900}
   .col-prev{position:static;order:-1}
   .top{padding:12px 16px}
 }
+/* ゲームごとのレベル欄 */
+.lvhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sw.sm{margin:0;font-size:13px;color:var(--mut);gap:6px}
+.lv .sw.sm{flex:none}
+#cDiffRow input[type=color]{width:52px;height:40px;padding:2px;flex:none;border-radius:10px}
+#levelTxt,#cRes{margin-top:8px}
